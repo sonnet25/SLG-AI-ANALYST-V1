@@ -1,42 +1,74 @@
-import os
+import asyncio, json, os, urllib.request, urllib.error
 from starlette.applications import Starlette
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-HTML_PAGE = """<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SLG AI Analyst V1.0</title>
-<style>
-  body{margin:0;font-family:system-ui,sans-serif;background:#0b1120;color:#e2e8f0;padding:20px}
-  .card{max-width:720px;margin:20px auto;background:#111827;border:1px solid #1f2937;border-radius:14px;padding:20px}
-  h1{color:#38bdf8;margin-top:0} .badge{background:#065f46;color:#6ee7b7;padding:4px 10px;border-radius:99px;font-size:12px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}
-  .box{background:#1e293b;padding:12px;border-radius:10px} .lbl{font-size:12px;color:#94a3b8} .val{font-size:18px;font-weight:700;margin-top:4px}
-  button{background:#0284c7;color:#fff;border:none;padding:10px 16px;border-radius:8px;cursor:pointer;font-weight:600}
-  pre{background:#020617;padding:12px;border-radius:8px;overflow:auto;color:#38bdf8}
-</style>
-</head>
-<body>
-<div class="card">
-  <h1>SLG AI Analyst V1.0 <span class="badge">LIVE</span></h1>
-  <p>Multi-Market AI Trading Intelligence (Forex • Gold • Oil • Crypto)</p>
-  <div class="grid">
-    <div class="box"><div class="lbl">Broker Mode</div><div class="val">cTrader Demo</div></div>
-    <div class="box"><div class="lbl">AI Engine</div><div class="val">Groq Llama-3.3</div></div>
-    <div class="box"><div class="lbl">Execution</div><div class="val">Telegram HITL</div></div>
-  </div>
-  <button onclick="fetch('/api/signals').then(r=>r.json()).then(d=>out.textContent=JSON.stringify(d,null,2))">Test Live API (/api/signals)</button>
-  <pre id="out">Click button to test API...</pre>
+def env(k, d=""): return os.environ.get(k, d).strip()
+
+def call_groq():
+    key = env("GROQ_API_KEY", "demo")
+    if not key or key == "demo":
+        return {"ok": False, "error": "GROQ_API_KEY is still demo"}
+    body = json.dumps({
+        "model": env("GROQ_MODEL", "llama-3.3-70b-versatile"),
+        "messages": [{"role": "user", "content": "Give a brief 2-line SMC/ICT market outlook for XAUUSD & EURUSD today."}],
+        "max_tokens": 120
+    }).encode()
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/chat/completions", data=body,
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "SLG-AI/1.0"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = json.loads(r.read().decode())
+            return {"ok": True, "reply": data["choices"][0]["message"]["content"]}
+    except urllib.error.HTTPError as e:
+        return {"ok": False, "error": f"HTTP {e.code}: {e.read().decode()[:200]}"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+def send_telegram(text):
+    tok, cid = env("TELEGRAM_BOT_TOKEN", "demo"), env("TELEGRAM_AUTHORIZED_CHAT_ID", "0")
+    if not tok or tok == "demo" or not cid or cid == "0":
+        return {"sent": False, "reason": "Telegram token or chat_id not set"}
+    body = json.dumps({"chat_id": cid, "text": f"🤖 SLG AI Analyst:\n{text}"}).encode()
+    req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=body, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return {"sent": True, "result": json.loads(r.read().decode()).get("ok", False)}
+    except Exception as e:
+        return {"sent": False, "reason": str(e)}
+
+async def home(request):
+    groq_ok = env("GROQ_API_KEY", "demo") not in ("", "demo")
+    tg_ok = env("TELEGRAM_BOT_TOKEN", "demo") not in ("", "demo")
+    ct_env = env("CTRADER_ENV", "demo").upper()
+    html = f"""<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SLG AI Analyst V1.0</title><style>
+body{{margin:0;font-family:system-ui,sans-serif;background:#0b1120;color:#e2e8f0;padding:20px}}
+.card{{max-width:720px;margin:20px auto;background:#111827;border:1px solid #1f2937;border-radius:14px;padding:20px}}
+h1{{color:#38bdf8;margin-top:0}} .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}}
+.box{{background:#1e293b;padding:12px;border-radius:10px}} .lbl{{font-size:12px;color:#94a3b8}} .val{{font-size:17px;font-weight:700;margin-top:4px}}
+.ok{{color:#34d399}} .warn{{color:#fbbf24}}
+button{{background:#0284c7;color:#fff;border:none;padding:12px 18px;border-radius:8px;cursor:pointer;font-weight:600;width:100%;font-size:15px}}
+pre{{background:#020617;padding:12px;border-radius:8px;overflow:auto;color:#38bdf8;white-space:pre-wrap}}
+</style></head><body><div class="card">
+<h1>SLG AI Analyst V1.0</h1>
+<div class="grid">
+  <div class="box"><div class="lbl">Groq AI</div><div class="val {'ok' if groq_ok else 'warn'}">{'CONNECTED' if groq_ok else 'DEMO'}</div></div>
+  <div class="box"><div class="lbl">Telegram Bot</div><div class="val {'ok' if tg_ok else 'warn'}">{'CONNECTED' if tg_ok else 'DEMO'}</div></div>
+  <div class="box"><div class="lbl">cTrader Mode</div><div class="val">{ct_env}</div></div>
 </div>
-</body></html>"""
+<button onclick="out.textContent='Running Groq AI & Telegram...';fetch('/api/analyze').then(r=>r.json()).then(d=>out.textContent=JSON.stringify(d,null,2))">Run Live Groq AI & Send Telegram</button>
+<pre id="out">Click button to test live Groq AI + Telegram...</pre>
+</div></body></html>"""
+    return HTMLResponse(html)
 
-async def home(request): return HTMLResponse(HTML_PAGE)
-async def health(request): return JSONResponse({"status": "ok", "app": "SLG AI Analyst V1.0"})
-async def signals(request): return JSONResponse({"signals": [
-    {"symbol": "XAUUSD", "direction": "BUY", "rr": 3.0, "status": "PENDING_TELEGRAM_APPROVAL"},
-    {"symbol": "EURUSD", "direction": "SELL", "rr": 2.6, "status": "SCANNING"}
-]})
+async def health(request): return JSONResponse({"status": "ok", "app": env("APP_NAME", "SLG AI Analyst V1.0")})
 
-app = Starlette(routes=[Route("/", home), Route("/health", health), Route("/api/signals", signals)])
+async def analyze(request):
+    ai = await asyncio.to_thread(call_groq)
+    tg = await asyncio.to_thread(send_telegram, ai.get("reply", ai.get("error", ""))) if ai.get("ok") else {"sent": False, "reason": "AI failed"}
+    return JSONResponse({"groq_ai": ai, "telegram": tg})
+
+app = Starlette(routes=[Route("/", home), Route("/health", health), Route("/api/analyze", analyze)])
