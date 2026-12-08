@@ -1,30 +1,255 @@
-<!DOCTYPE html><html lang="en"><head>
+<!DOCTYPE html>
+<html lang="en">
+<head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SLG AI Command Center</title>
+<title>SLG AI Command Center — CEO CCTV LED Panel</title>
 <style>
-  body{margin:0;font-family:system-ui,sans-serif;background:#090d16;color:#e2e8f0;padding:16px}
-  .wrap{max-width:820px;margin:10px auto;background:#111827;border:1px solid #1f2937;border-radius:16px;padding:20px}
-  h1{color:#38bdf8;margin:0 0 6px} .sub{color:#94a3b8;font-size:13px;margin-bottom:16px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
-  .box{background:#1e293b;padding:12px;border-radius:10px} .lbl{font-size:11px;color:#94a3b8} .val{font-size:16px;font-weight:700;margin-top:4px;color:#34d399}
-  button{background:#0284c7;color:#fff;border:none;padding:13px;border-radius:10px;cursor:pointer;font-weight:700;width:100%;font-size:15px}
-  pre{background:#020617;padding:12px;border-radius:10px;overflow:auto;color:#38bdf8;white-space:pre-wrap;margin-top:12px;font-size:12px}
-</style></head><body>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#050811;color:#e2e8f0;padding:12px}
+  .wrap{max-width:940px;margin:0 auto;background:#0b1120;border:1px solid #1e293b;border-radius:16px;padding:16px;box-shadow:0 0 40px rgba(14,165,233,.12)}
+  .top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  h1{color:#38bdf8;margin:0;font-size:20px} .sub{color:#94a3b8;font-size:12px}
+  .led-frame{position:relative;border:3px solid #1e293b;border-radius:14px;overflow:hidden;background:#020617;box-shadow:inset 0 0 30px rgba(0,0,0,.9),0 0 24px rgba(56,189,248,.18)}
+  canvas{display:block;width:100%;height:auto}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
+  button{border:none;padding:11px 10px;border-radius:9px;cursor:pointer;font-weight:700;font-size:13px;color:#fff;transition:.15s}
+  button:active{transform:scale(.97)}
+  .btn-play{background:#6366f1} .btn-scan{background:#0284c7} .btn-app{background:#059669} .btn-rej{background:#dc2626} .btn-exit{background:#475569}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-top:10px}
+  .box{background:#111827;border:1px solid #1f2937;padding:10px;border-radius:10px}
+  .lbl{font-size:11px;color:#94a3b8} .val{font-size:15px;font-weight:700;margin-top:3px;color:#34d399}
+  pre{background:#020617;border:1px solid #1e293b;padding:10px;border-radius:10px;overflow:auto;color:#38bdf8;white-space:pre-wrap;margin-top:10px;font-size:11px;max-height:180px}
+</style>
+</head>
+<body>
 <div class="wrap">
-  <h1>SLG AI Command Center</h1>
-  <div class="sub">Real-Time Forex • Gold • Oil • Crypto | Groq AI + Telegram HITL</div>
+  <div class="top">
+    <div>
+      <h1>SLG AI COMMAND CENTER — LED CCTV</h1>
+      <div class="sub">CEO Security View • Server Room Roleplay • Live Render + Groq + Telegram + cTrader</div>
+    </div>
+    <div class="sub" id="sysStatus">Connecting...</div>
+  </div>
+
+  <div class="led-frame">
+    <canvas id="cctv" width="900" height="460"></canvas>
+  </div>
+
+  <div class="controls">
+    <button class="btn-play" onclick="playRoleplay()">▶ Play Roleplay</button>
+    <button class="btn-scan" onclick="liveScan()">⚡ Live Scan + TG</button>
+    <button class="btn-app" onclick="ceoAction('APPROVED')">✅ CEO APPROVE</button>
+    <button class="btn-rej" onclick="ceoAction('REJECTED')">❌ CEO REJECT</button>
+    <button class="btn-exit" onclick="ceoAction('EXIT')">🚪 CEO EXIT</button>
+  </div>
+
   <div class="grid" id="mkt">Loading live markets...</div>
-  <button onclick="scan()">Scan All Live Markets & Send Telegram Signal</button>
-  <pre id="out">Loading recent signals...</pre>
+  <pre id="out">System ready. Watch the CEO CCTV LED Panel above.</pre>
 </div>
+
 <script>
 const API = "https://slg-trading-hub.onrender.com";
-fetch(API+"/api/markets").then(r=>r.json()).then(d=>{
-  mkt.innerHTML = d.markets.map(m=>`<div class="box"><div class="lbl">${m.symbol} (${m.direction||'-'})</div><div class="val">${m.price||'N/A'}</div></div>`).join('');
-});
-fetch(API+"/api/signals").then(r=>r.json()).then(d=>{ out.textContent = JSON.stringify(d,null,2); });
-function scan(){
-  out.textContent="Scanning real-time markets + Groq AI + Telegram...";
-  fetch(API+"/api/analyze").then(r=>r.json()).then(d=>{out.textContent=JSON.stringify(d,null,2);});
+const canvas = document.getElementById("cctv");
+const ctx = canvas.getContext("2d");
+
+let liveMarkets = [];
+let state = {
+  stage: 0, // 0:IDLE/SCAN, 1:SWEEP FOUND, 2:GROQ AI, 3:TELEGRAM SENT, 4:APPROVED/EXEC, 5:REJECTED, 6:CEO EXIT
+  banner: "ALL AGENTS SCANNING LIVE MARKETS...",
+  subBanner: "FOREX • GOLD • OIL • CRYPTO",
+  packetX: 0, packetTarget: 0,
+  autoPlay: true, timer: 0,
+  ceoMsg: "CEO WATCHING CCTV"
+};
+
+function loadMarkets(){
+  fetch(API+"/api/markets").then(r=>r.json()).then(d=>{
+    liveMarkets = d.markets || [];
+    document.getElementById("sysStatus").textContent = "🟢 ONLINE 24/7";
+    document.getElementById("mkt").innerHTML = liveMarkets.map(m=>
+      `<div class="box"><div class="lbl">${m.symbol} (${m.direction||'-'})</div><div class="val">${m.price||'N/A'}</div></div>`
+    ).join('');
+  }).catch(()=>{ document.getElementById("sysStatus").textContent = "🟡 RECONNECTING"; });
 }
-</script></body></html>
+loadMarkets();
+setInterval(loadMarkets, 30000);
+
+function playRoleplay(){
+  state.autoPlay = true;
+  state.stage = 0; state.timer = 0;
+  state.ceoMsg = "CEO WATCHING CCTV";
+  document.getElementById("out").textContent = "▶ Playing full Server Room Roleplay animation...";
+}
+
+function ceoAction(act){
+  state.autoPlay = false;
+  if(act==="APPROVED"){
+    state.stage = 4; state.banner = "CEO APPROVED → EXECUTING ON cTRADER!"; state.subBanner = "XAUUSD • LOT 0.01 • SL/TP LOCKED"; state.ceoMsg = "CEO: APPROVE ORDER ✅";
+  } else if(act==="REJECTED"){
+    state.stage = 5; state.banner = "CEO REJECTED SIGNAL — TRADE CANCELLED"; state.subBanner = "CAPITAL PROTECTED • RETURNING TO SCAN"; state.ceoMsg = "CEO: REJECT ORDER ❌";
+  } else {
+    state.stage = 6; state.banner = "CEO EXITED COMMAND ROOM — STANDBY"; state.subBanner = "AUTO-SCANNER CONTINUES 24/7"; state.ceoMsg = "CEO: EXITED ROOM 🚪";
+  }
+  document.getElementById("out").textContent = "CEO Command Triggered: " + act;
+}
+
+function liveScan(){
+  state.autoPlay = false; state.stage = 2;
+  state.banner = "RUNNING REAL-TIME SCAN + GROQ AI..."; state.subBanner = "FETCHING LIVE CANDLES & TELEGRAM";
+  document.getElementById("out").textContent = "Calling Render -> Live Markets -> Groq AI -> Telegram...";
+  fetch(API+"/api/analyze").then(r=>r.json()).then(d=>{
+    document.getElementById("out").textContent = JSON.stringify(d, null, 2);
+    state.stage = 3;
+    const sym = d.best_setup ? d.best_setup.symbol : "XAUUSD";
+    const dir = d.best_setup ? d.best_setup.direction : "BUY";
+    state.banner = `SIGNAL #${d.signal_id||''}: ${sym} ${dir} SENT TO TELEGRAM`;
+    state.subBanner = "AWAITING CEO APPROVAL ON TELEGRAM / CCTV";
+  }).catch(e=>{ document.getElementById("out").textContent = "Error: "+e; });
+}
+
+let t = 0;
+function draw(){
+  t += 0.04;
+  if(state.autoPlay){
+    state.timer++;
+    if(state.timer === 1){ state.stage=0; state.banner="1. SCANNER AI WATCHING LIVE CANDLES"; state.subBanner="MONITORING XAUUSD • EURUSD • BTCUSDT"; state.ceoMsg="CEO WATCHING CCTV"; }
+    if(state.timer === 150){ state.stage=1; state.banner="2. A+ LIQUIDITY SWEEP DETECTED!"; state.subBanner="PASSING SETUP TO GROQ BRAIN AI"; }
+    if(state.timer === 290){ state.stage=2; state.banner="3. GROQ AI VALIDATING SMC & RISK"; state.subBanner="EMA20/50 • ATR • R:R 1:2.8 CHECKED"; }
+    if(state.timer === 430){ state.stage=3; state.banner="4. TELEGRAM BOT SENT SIGNAL CARD"; state.subBanner="WAITING FOR CEO APPROVE / REJECT"; }
+    if(state.timer === 590){ state.stage=4; state.banner="5. CEO APPROVED → cTRADER EXECUTED!"; state.subBanner="ORDER FILLED • MONITORING FOR TP/SL"; state.ceoMsg="CEO: APPROVED ✅"; }
+    if(state.timer > 760){ state.timer = 0; }
+  }
+
+  // Background Server Room
+  ctx.fillStyle = "#040814";
+  ctx.fillRect(0, 0, 900, 460);
+
+  // Perspective Floor Grid
+  ctx.strokeStyle = "rgba(56,189,248,0.12)";
+  ctx.lineWidth = 1;
+  for(let i=0;i<=12;i++){
+    ctx.beginPath(); ctx.moveTo(450 + (i-6)*40, 260); ctx.lineTo(450 + (i-6)*110, 460); ctx.stroke();
+  }
+  for(let y=280;y<460;y+=35){
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(900, y); ctx.stroke();
+  }
+
+  // Server Racks (Left & Right)
+  [25, 815].forEach(rx=>{
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(rx, 65, 60, 260);
+    ctx.strokeStyle = "#334155"; ctx.strokeRect(rx, 65, 60, 260);
+    for(let row=0;row<10;row++){
+      ctx.fillStyle = "#1e293b"; ctx.fillRect(rx+6, 75+row*24, 48, 16);
+      const blink = Math.sin(t*3 + row + rx) > 0;
+      ctx.fillStyle = blink ? (state.stage===5?"#ef4444":"#22c55e") : "#0ea5e9";
+      ctx.fillRect(rx+10, 80+row*24, 6, 5);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(rx+20, 80+row*24, 6, 5);
+    }
+  });
+
+  // Giant Back Audience Screen
+  ctx.fillStyle = "#091326"; ctx.fillRect(140, 42, 620, 155);
+  const wallColor = state.stage===5 ? "#ef4444" : (state.stage===4 ? "#10b981" : "#38bdf8");
+  ctx.strokeStyle = wallColor; ctx.lineWidth = 3; ctx.strokeRect(140, 42, 620, 155);
+
+  ctx.fillStyle = wallColor; ctx.font = "bold 18px system-ui"; ctx.textAlign = "center";
+  ctx.fillText(state.banner, 450, 74);
+  ctx.fillStyle = "#94a3b8"; ctx.font = "13px system-ui";
+  ctx.fillText(state.subBanner, 450, 96);
+
+  // Live Market Ticker inside Giant Screen
+  const mList = liveMarkets.length ? liveMarkets.slice(0,4) : [
+    {symbol:"XAUUSD",price:3799.9,direction:"SELL"},{symbol:"EURUSD",price:1.0842,direction:"BUY"},
+    {symbol:"USOIL",price:71.40,direction:"BUY"},{symbol:"BTCUSDT",price:96420,direction:"BUY"}
+  ];
+  mList.forEach((m, i)=>{
+    const bx = 165 + i*148;
+    ctx.fillStyle = "#111c33"; ctx.fillRect(bx, 112, 134, 64);
+    ctx.strokeStyle = "#1e3a5f"; ctx.lineWidth = 1; ctx.strokeRect(bx, 112, 134, 64);
+    ctx.fillStyle = "#cbd5e1"; ctx.font = "bold 12px system-ui"; ctx.fillText(`${m.symbol} (${m.direction||'-'})`, bx+67, 132);
+    ctx.fillStyle = "#34d399"; ctx.font = "bold 16px monospace"; ctx.fillText(`${m.price||'---'}`, bx+67, 158);
+  });
+
+  // 4 AI Agents & Desks
+  const agents = [
+    {name:"SCANNER AI", role:"Candles/Sweep", x:165, active: state.stage===0||state.stage===1, col:"#38bdf8"},
+    {name:"GROQ BRAIN", role:"SMC/ICT LLM", x:355, active: state.stage===2, col:"#a855f7"},
+    {name:"TELEGRAM BOT", role:"HITL Card", x:545, active: state.stage===3, col:"#0ea5e9"},
+    {name:"cTRADER EXEC", role:"Broker Order", x:735, active: state.stage===4||state.stage===5, col: state.stage===5?"#ef4444":"#10b981"}
+  ];
+
+  // Animated Data Beam between Active Agents
+  if(state.stage >= 1 && state.stage <= 4){
+    const ax = agents[Math.min(state.stage-1, 2)].x;
+    const bx = agents[Math.min(state.stage, 3)].x;
+    const px = ax + ((Math.sin(t*2)+1)/2)*(bx-ax);
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath(); ctx.arc(px, 265, 5, 0, Math.PI*2); ctx.fill();
+  }
+
+  agents.forEach((ag, idx)=>{
+    const bob = ag.active ? Math.sin(t*4)*3 : 0;
+    // Desk
+    ctx.fillStyle = "#1e293b"; ctx.fillRect(ag.x-62, 290, 124, 22);
+    // Agent Monitor
+    ctx.fillStyle = "#020617"; ctx.fillRect(ag.x-44, 232, 88, 54);
+    ctx.strokeStyle = ag.active ? ag.col : "#334155"; ctx.lineWidth = ag.active ? 2.5 : 1;
+    ctx.strokeRect(ag.x-44, 232, 88, 54);
+
+    // Mini Chart / Pulse on Agent Screen
+    ctx.beginPath(); ctx.strokeStyle = ag.col; ctx.lineWidth = 1.5;
+    for(let k=0;k<8;k++){
+      const cy = 260 + Math.sin(t*3 + k + idx)*12;
+      if(k===0) ctx.moveTo(ag.x-36+k*10, cy); else ctx.lineTo(ag.x-36+k*10, cy);
+    }
+    ctx.stroke();
+
+    // AI Robot / Avatar behind desk
+    ctx.fillStyle = ag.active ? ag.col : "#475569";
+    ctx.beginPath(); ctx.arc(ag.x, 212+bob, 13, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#020617"; ctx.fillRect(ag.x-7, 208+bob, 14, 5); // visor
+
+    // Labels
+    ctx.fillStyle = ag.active ? "#fff" : "#94a3b8"; ctx.font = "bold 11px system-ui"; ctx.textAlign = "center";
+    ctx.fillText(ag.name, ag.x, 330);
+    ctx.fillStyle = "#64748b"; ctx.font = "10px system-ui";
+    ctx.fillText(ag.role, ag.x, 344);
+  });
+
+  // CEO Foreground / Background CCTV Observer Desk
+  if(state.stage !== 6){
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(320, 385, 260, 75);
+    ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2; ctx.strokeRect(320, 385, 260, 75);
+    ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(450, 372, 15, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = "bold 12px system-ui"; ctx.textAlign = "center";
+    ctx.fillText("👑 CEO / PROJECT OWNER", 450, 410);
+    ctx.fillStyle = state.stage===4?"#34d399":(state.stage===5?"#f87171":"#fbbf24");
+    ctx.font = "bold 13px monospace";
+    ctx.fillText(state.ceoMsg, 450, 434);
+  } else {
+    ctx.fillStyle = "#64748b"; ctx.font = "bold 13px monospace"; ctx.textAlign = "center";
+    ctx.fillText("🚪 CEO EXITED — BACKGROUND AUTO-PILOT ACTIVE", 450, 420);
+  }
+
+  // CCTV Scanlines + REC Overlay
+  ctx.fillStyle = "rgba(255,255,255,0.025)";
+  for(let y=0;y<460;y+=4) ctx.fillRect(0, y, 900, 1);
+
+  ctx.textAlign = "left";
+  if(Math.sin(t*2.5) > -0.3){
+    ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(24, 22, 6, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.fillStyle = "#f8fafc"; ctx.font = "bold 12px monospace";
+  ctx.fillText("REC ● LIVE | CAM-01 | SLG SERVER ROOM", 38, 26);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#94a3b8";
+  ctx.fillText(new Date().toISOString().replace("T"," ").slice(0,19) + " UTC", 880, 26);
+
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>
