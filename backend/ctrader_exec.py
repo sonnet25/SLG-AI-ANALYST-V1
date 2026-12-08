@@ -2,7 +2,8 @@ import json, os, sys, urllib.parse, urllib.request
 from ctrader_open_api import Client, EndPoints, Protobuf, TcpProtocol
 from ctrader_open_api.messages.OpenApiMessages_pb2 import (
     ProtoOAApplicationAuthReq, ProtoOAAccountAuthReq,
-    ProtoOASymbolsListReq, ProtoOANewOrderReq, ProtoOAErrorRes
+    ProtoOASymbolsListReq, ProtoOASymbolByIdReq, ProtoOANewOrderReq,
+    ProtoOAErrorRes, ProtoOAExecutionEvent
 )
 from ctrader_open_api.messages.OpenApiModelMessages_pb2 import ProtoOAOrderType, ProtoOATradeSide
 from twisted.internet import reactor
@@ -24,10 +25,7 @@ def load_tokens():
 def refresh_tokens(cid, csec, rtok):
     if not rtok or "YOUR_" in rtok:
         return None, None, "No CTRADER_REFRESH_TOKEN set"
-    qs = urllib.parse.urlencode({
-        "grant_type": "refresh_token", "refresh_token": rtok,
-        "client_id": cid, "client_secret": csec
-    })
+    qs = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": rtok, "client_id": cid, "client_secret": csec})
     req = urllib.request.Request(f"https://openapi.ctrader.com/apps/token?{qs}", headers={"Accept": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=12) as r:
@@ -57,7 +55,7 @@ def main():
 
     host = EndPoints.PROTOBUF_LIVE_HOST if env_mode == "live" else EndPoints.PROTOBUF_DEMO_HOST
     client = Client(host, EndPoints.PROTOBUF_PORT, TcpProtocol)
-    state = {"retried": False, "tok": tok, "rtok": rtok}
+    state = {"retried": False, "tok": tok, "rtok": rtok, "vol": 0}
 
     def on_err(failure): out(False, str(failure.getErrorMessage()))
 
@@ -65,23 +63,40 @@ def main():
         data = Protobuf.extract(res)
         if isinstance(data, ProtoOAErrorRes):
             return out(False, f"{data.errorCode}: {data.description}")
-        out(True, f"Order Sent to cTrader {env_mode.upper()}! {sym} {side}")
+        if isinstance(data, ProtoOAExecutionEvent):
+            err_code = getattr(data, "errorCode", "")
+            if err_code or data.executionType == 7:
+                return out(False, f"cTrader Rejected ({data.executionType}): {err_code}")
+            pos_id = data.position.positionId if data.HasField("position") else 0
+            return out(True, f"FILLED! PosID: {pos_id} | Vol: {state['vol']} | {sym} {side}")
+        out(False, f"Unexpected response: {type(data).__name__}")
+
+    def on_sym_detail(res):
+        data = Protobuf.extract(res)
+        if isinstance(data, ProtoOAErrorRes):
+            return out(False, f"{data.errorCode}: {data.description}")
+        s = data.symbol[0]
+        state["vol"] = s.minVolume
+        req = ProtoOANewOrderReq()
+        req.ctidTraderAccountId = acct
+        req.symbolId = s.symbolId
+        req.orderType = ProtoOAOrderType.MARKET
+        req.tradeSide = ProtoOATradeSide.BUY if side == "BUY" else ProtoOATradeSide.SELL
+        req.volume = s.minVolume
+        req.relativeStopLoss = max(1000, int(abs(entry - sl) * 100000))
+        req.relativeTakeProfit = max(2500, int(abs(tp - entry) * 100000))
+        client.send(req).addCallbacks(on_order, on_err)
 
     def on_symbols(res):
         data = Protobuf.extract(res)
         if isinstance(data, ProtoOAErrorRes):
             return out(False, f"{data.errorCode}: {data.description}")
         match = next((s for s in data.symbol if s.symbolName.upper() == sym.upper()), None)
-        if not match: return out(False, f"Symbol {sym} not found")
-        req = ProtoOANewOrderReq()
+        if not match: return out(False, f"Symbol {sym} not found on broker")
+        req = ProtoOASymbolByIdReq()
         req.ctidTraderAccountId = acct
-        req.symbolId = match.symbolId
-        req.orderType = ProtoOAOrderType.MARKET
-        req.tradeSide = ProtoOATradeSide.BUY if side == "BUY" else ProtoOATradeSide.SELL
-        req.volume = 100 if "XAU" in sym or "OIL" in sym else 100000
-        req.relativeStopLoss = max(1000, int(abs(entry - sl) * 100000))
-        req.relativeTakeProfit = max(2500, int(abs(tp - entry) * 100000))
-        client.send(req).addCallbacks(on_order, on_err)
+        req.symbolId.append(match.symbolId)
+        client.send(req).addCallbacks(on_sym_detail, on_err)
 
     def send_symbols():
         req = ProtoOASymbolsListReq()
