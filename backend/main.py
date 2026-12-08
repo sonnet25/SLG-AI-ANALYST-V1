@@ -1,4 +1,4 @@
-import asyncio, json, os, urllib.request, urllib.error
+import asyncio, json, os, time, urllib.request, urllib.error
 from starlette.applications import Starlette
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
@@ -18,8 +18,7 @@ def get_active_model(key):
     chats = [m for m in models if not any(s in m.lower() for s in skip)]
     for pref in ("llama", "qwen", "gpt", "deepseek", "gemma", "mixtral"):
         for m in chats:
-            if pref in m.lower():
-                return m
+            if pref in m.lower(): return m
     return chats[0] if chats else env("GROQ_MODEL", "llama-3.3-70b-versatile")
 
 def call_groq():
@@ -30,8 +29,8 @@ def call_groq():
         model = get_active_model(key)
         body = json.dumps({
             "model": model,
-            "messages": [{"role": "user", "content": "Give a brief 2-line SMC/ICT market outlook for XAUUSD & EURUSD today."}],
-            "max_tokens": 120
+            "messages": [{"role": "user", "content": "Give a crisp 2-line SMC/ICT trade idea for XAUUSD today (bias + key level)."}],
+            "max_tokens": 110
         }).encode()
         req = urllib.request.Request(
             "https://api.groq.com/openai/v1/chat/completions", data=body,
@@ -45,17 +44,41 @@ def call_groq():
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
-def send_tg(chat_id, text):
+def tg_api(method, payload):
     tok = env("TELEGRAM_BOT_TOKEN", "demo")
-    if not tok or tok == "demo" or not chat_id or str(chat_id) == "0":
-        return {"sent": False, "reason": "Telegram token or chat_id not set"}
-    body = json.dumps({"chat_id": chat_id, "text": text}).encode()
-    req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=body, headers={"Content-Type": "application/json"})
+    if not tok or tok == "demo":
+        return {"ok": False, "reason": "Telegram token not set"}
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{tok}/{method}",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"}
+    )
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
-            return {"sent": True, "result": json.loads(r.read().decode()).get("ok", False)}
+            return json.loads(r.read().decode())
     except Exception as e:
-        return {"sent": False, "reason": str(e)}
+        return {"ok": False, "reason": str(e)}
+
+def send_signal_card(chat_id, ai_text, model=""):
+    if not chat_id or str(chat_id) == "0":
+        return {"sent": False, "reason": "chat_id not set"}
+    sig_id = int(time.time()) % 100000
+    msg = (
+        f"🚨 SLG AI TRADE SIGNAL #{sig_id}\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"📊 Pair: XAUUSD (Gold) | 15m/1H\n"
+        f"📈 Direction: BUY (SMC Setup)\n"
+        f"🎯 R:R Target: 1 : 3.0 | Risk: 0.5%\n"
+        f"🧠 AI ({model}):\n{ai_text}\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"⏳ Status: PENDING YOUR APPROVAL"
+    )
+    markup = {"inline_keyboard": [[
+        {"text": "✅ APPROVE", "callback_data": f"APPROVE:{sig_id}"},
+        {"text": "❌ REJECT", "callback_data": f"REJECT:{sig_id}"}
+    ]]}
+    res = tg_api("sendMessage", {"chat_id": chat_id, "text": msg, "reply_markup": markup})
+    return {"sent": res.get("ok", False), "result": res}
 
 async def home(request):
     groq_ok = env("GROQ_API_KEY", "demo") not in ("", "demo")
@@ -77,8 +100,8 @@ pre{{background:#020617;padding:12px;border-radius:8px;overflow:auto;color:#38bd
   <div class="box"><div class="lbl">Telegram Bot</div><div class="val {'ok' if tg_ok else 'warn'}">{'CONNECTED' if tg_ok else 'DEMO'}</div></div>
   <div class="box"><div class="lbl">cTrader Mode</div><div class="val">{ct_env}</div></div>
 </div>
-<button onclick="out.textContent='Running Groq AI & Telegram...';fetch('/api/analyze').then(r=>r.json()).then(d=>out.textContent=JSON.stringify(d,null,2))">Run Live Groq AI & Send Telegram</button>
-<pre id="out">Click button to test live Groq AI + Telegram...</pre>
+<button onclick="out.textContent='Sending Signal Card to Telegram...';fetch('/api/analyze').then(r=>r.json()).then(d=>out.textContent=JSON.stringify(d,null,2))">Send Signal Card (Approve/Reject) to Telegram</button>
+<pre id="out">Click button to test live Groq AI + Telegram Approve/Reject Card...</pre>
 </div></body></html>"""
     return HTMLResponse(html)
 
@@ -87,20 +110,30 @@ async def health(request): return JSONResponse({"status": "ok"})
 async def analyze(request):
     ai = await asyncio.to_thread(call_groq)
     cid = env("TELEGRAM_AUTHORIZED_CHAT_ID", "0")
-    tg = await asyncio.to_thread(send_tg, cid, f"🤖 SLG AI ({ai.get('model','')}):\n{ai.get('reply', ai.get('error', ''))}") if ai.get("ok") else {"sent": False}
+    tg = await asyncio.to_thread(send_signal_card, cid, ai.get("reply", ai.get("error", "")), ai.get("model", "")) if ai.get("ok") else {"sent": False}
     return JSONResponse({"groq_ai": ai, "telegram": tg})
 
 async def tg_webhook(request):
     try:
         data = await request.json()
+        if "callback_query" in data:
+            cq = data["callback_query"]
+            action, sig_id = (cq.get("data") or "REJECT:0").split(":", 1)
+            msg = cq.get("message") or {}
+            cid, mid = (msg.get("chat") or {}).get("id"), msg.get("message_id")
+            old_txt = (msg.get("text") or "").replace("⏳ Status: PENDING YOUR APPROVAL", "").strip()
+            badge = f"✅ APPROVED (#{sig_id}) — Ready for cTrader {env('CTRADER_ENV','demo').upper()}" if action == "APPROVE" else f"❌ REJECTED (#{sig_id}) — Trade Cancelled"
+            await asyncio.to_thread(tg_api, "answerCallbackQuery", {"callback_query_id": cq["id"], "text": badge})
+            await asyncio.to_thread(tg_api, "editMessageText", {"chat_id": cid, "message_id": mid, "text": f"{old_txt}\n\n{badge}"})
+            return JSONResponse({"ok": True})
         msg = data.get("message") or {}
         cid = (msg.get("chat") or {}).get("id")
         txt = (msg.get("text") or "").strip()
         if cid and txt.startswith("/start"):
-            await asyncio.to_thread(send_tg, cid, f"✅ SLG AI Analyst V1.0 Connected!\nYour Chat ID: {cid}\nSend /analyze for live AI outlook.")
+            await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": f"✅ SLG AI Analyst V1.0 Connected!\nYour Chat ID: {cid}\nSend /analyze to get a live Signal Card with Approve/Reject buttons."})
         elif cid and txt.startswith("/analyze"):
             ai = await asyncio.to_thread(call_groq)
-            await asyncio.to_thread(send_tg, cid, f"🤖 SLG AI:\n{ai.get('reply', ai.get('error', ''))}")
+            await asyncio.to_thread(send_signal_card, cid, ai.get("reply", ai.get("error", "")), ai.get("model", ""))
     except Exception:
         pass
     return JSONResponse({"ok": True})
