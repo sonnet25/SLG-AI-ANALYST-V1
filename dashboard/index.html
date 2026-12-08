@@ -1,35 +1,30 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
+<!DOCTYPE html><html lang="en"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SLG AI Command Center</title>
 <style>
-  body{margin:0;font-family:system-ui,sans-serif;background:#090d16;color:#e2e8f0;padding:20px}
-  .wrap{max-width:760px;margin:20px auto;background:#111827;border:1px solid #1f2937;border-radius:16px;padding:24px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-  h1{color:#38bdf8;margin:0 0 6px} .sub{color:#94a3b8;font-size:14px;margin-bottom:20px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px}
-  .box{background:#1e293b;padding:14px;border-radius:12px} .lbl{font-size:12px;color:#94a3b8} .val{font-size:16px;font-weight:700;margin-top:4px;color:#34d399}
-  button{background:#0284c7;color:#fff;border:none;padding:13px 18px;border-radius:10px;cursor:pointer;font-weight:700;width:100%;font-size:15px}
-  pre{background:#020617;padding:14px;border-radius:10px;overflow:auto;color:#38bdf8;white-space:pre-wrap;margin-top:14px}
-</style>
-</head>
-<body>
+  body{margin:0;font-family:system-ui,sans-serif;background:#090d16;color:#e2e8f0;padding:16px}
+  .wrap{max-width:820px;margin:10px auto;background:#111827;border:1px solid #1f2937;border-radius:16px;padding:20px}
+  h1{color:#38bdf8;margin:0 0 6px} .sub{color:#94a3b8;font-size:13px;margin-bottom:16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+  .box{background:#1e293b;padding:12px;border-radius:10px} .lbl{font-size:11px;color:#94a3b8} .val{font-size:16px;font-weight:700;margin-top:4px;color:#34d399}
+  button{background:#0284c7;color:#fff;border:none;padding:13px;border-radius:10px;cursor:pointer;font-weight:700;width:100%;font-size:15px}
+  pre{background:#020617;padding:12px;border-radius:10px;overflow:auto;color:#38bdf8;white-space:pre-wrap;margin-top:12px;font-size:12px}
+</style></head><body>
 <div class="wrap">
   <h1>SLG AI Command Center</h1>
-  <div class="sub">Frontend: Vercel • Backend: Render • AI: Groq • Alerts: Telegram</div>
-  <div class="grid">
-    <div class="box"><div class="lbl">Backend Status</div><div class="val" id="st">Checking...</div></div>
-    <div class="box"><div class="lbl">Hosting</div><div class="val">Vercel + Render</div></div>
-  </div>
-  <button onclick="runAI()">Run Live Groq AI & Send Telegram</button>
-  <pre id="out">Ready...</pre>
+  <div class="sub">Real-Time Forex • Gold • Oil • Crypto | Groq AI + Telegram HITL</div>
+  <div class="grid" id="mkt">Loading live markets...</div>
+  <button onclick="scan()">Scan All Live Markets & Send Telegram Signal</button>
+  <pre id="out">Loading recent signals...</pre>
 </div>
 <script>
 const API = "https://slg-trading-hub.onrender.com";
-fetch(API + "/health").then(r=>r.json()).then(d=>{st.textContent=d.status==="ok"?"ONLINE":"OFFLINE"}).catch(()=>{st.textContent="SLEEPING / ERROR"});
-function runAI(){
-  out.textContent="Calling Render -> Groq AI -> Telegram...";
-  fetch(API + "/api/analyze").then(r=>r.json()).then(d=>{out.textContent=JSON.stringify(d,null,2)}).catch(e=>{out.textContent="Error: "+e});
+fetch(API+"/api/markets").then(r=>r.json()).then(d=>{
+  mkt.innerHTML = d.markets.map(m=>`<div class="box"><div class="lbl">${m.symbol} (${m.direction||'-'})</div><div class="val">${m.price||'N/A'}</div></div>`).join('');
+});
+fetch(API+"/api/signals").then(r=>r.json()).then(d=>{ out.textContent = JSON.stringify(d,null,2); });
+function scan(){
+  out.textContent="Scanning real-time markets + Groq AI + Telegram...";
+  fetch(API+"/api/analyze").then(r=>r.json()).then(d=>{out.textContent=JSON.stringify(d,null,2);});
 }
-</script>
-</body></html>
+</script></body></html>
