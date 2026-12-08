@@ -2,17 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SLG AI Server Hall — CAM-04 Live</title>
+<title>SLG AI 3D Server Hall — CAM-04</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
   *{box-sizing:border-box}
   body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#03060c;color:#e2e8f0;padding:10px}
-  .wrap{max-width:980px;margin:0 auto;background:#0a101d;border:1px solid #1e293b;border-radius:16px;padding:14px;box-shadow:0 0 40px rgba(14,165,233,.14)}
+  .wrap{max-width:980px;margin:0 auto;background:#0a101d;border:1px solid #1e293b;border-radius:16px;padding:14px;box-shadow:0 0 40px rgba(14,165,233,.16)}
   .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
-  h1{color:#38bdf8;margin:0;font-size:17px;letter-spacing:.5px} .sub{color:#94a3b8;font-size:11px}
+  h1{color:#38bdf8;margin:0;font-size:17px} .sub{color:#94a3b8;font-size:11px}
   .ceo-lock{background:#111827;border:1px solid #334155;color:#94a3b8;padding:6px 12px;border-radius:99px;font-size:12px;cursor:pointer;font-weight:600}
   .ceo-lock.unlocked{border-color:#10b981;color:#34d399;background:#064e3b}
-  .led-frame{border:3px solid #1e293b;border-radius:14px;overflow:hidden;background:#020617;box-shadow:inset 0 0 30px rgba(0,0,0,.95),0 0 28px rgba(56,189,248,.18)}
-  canvas{display:block;width:100%;height:auto}
+  .led-frame{position:relative;border:3px solid #1e293b;border-radius:14px;overflow:hidden;background:#020617;aspect-ratio:16/9}
+  #glWrap{width:100%;height:100%}
+  .hud{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:12px}
+  .hud-top{display:flex;justify-content:space-between;font-family:monospace;font-size:11px;text-shadow:0 1px 4px #000}
+  .hud-bot{display:flex;justify-content:center}
+  .action-pill{background:rgba(2,6,23,.82);border:1px solid #facc15;color:#facc15;padding:5px 14px;border-radius:99px;font-family:monospace;font-size:11px;font-weight:700}
   .ceo-panel{display:none;margin-top:12px;padding:12px;background:#0f172a;border:1px solid #334155;border-radius:12px}
   .ceo-panel.open{display:block}
   .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
@@ -33,14 +38,21 @@
 <div class="wrap">
   <div class="top">
     <div>
-      <h1>SLG SECURE SERVER HALL — CAM-04</h1>
+      <h1>SLG 3D SERVER HALL — CAM-04</h1>
       <div class="sub" id="sysStatus">🟢 Connecting to Live Engine...</div>
     </div>
     <button class="ceo-lock" id="lockBtn" onclick="toggleLock()">🔒 CEO</button>
   </div>
 
   <div class="led-frame">
-    <canvas id="cctv" width="960" height="540"></canvas>
+    <div id="glWrap"></div>
+    <div class="hud">
+      <div class="hud-top">
+        <div><b>CAM-04 / LEVEL-03</b><br><span style="color:#94a3b8">SLG 3D SECURE SERVER HALL</span></div>
+        <div style="text-align:right"><span style="color:#ef4444">●</span> <b>REC 3D</b><br><span id="clk" style="color:#94a3b8"></span></div>
+      </div>
+      <div class="hud-bot"><div class="action-pill" id="actBanner">🤖 3D AGENTS SCANNING LIVE MARKETS...</div></div>
+    </div>
   </div>
 
   <div class="ceo-panel" id="ceoPanel">
@@ -71,51 +83,279 @@
 
 <script>
 const API = "https://slg-trading-hub.onrender.com";
-const canvas = document.getElementById("cctv");
-const ctx = canvas.getContext("2d");
+let ceoPin = "", liveMarkets = [], pendingSig = null;
 
-let ceoPin = "";
-let liveMarkets = [];
-let pendingSig = null;
-let candles = [];
-for(let i=0;i<24;i++){
-  const base = 3800 + Math.sin(i*0.4)*14 + i*0.25;
-  const o = base + (Math.random()-0.5)*5;
-  const c = o + (Math.random()-0.46)*8;
-  candles.push({o, c, h: Math.max(o,c)+Math.random()*4, l: Math.min(o,c)-Math.random()*4});
+// --- REAL 3D SCENE (Three.js) ---
+const container = document.getElementById("glWrap");
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x030712);
+scene.fog = new THREE.FogExp2(0x030712, 0.032);
+
+const camera = new THREE.PerspectiveCamera(46, 16/9, 0.1, 100);
+camera.position.set(0, 7.8, 12.2);
+camera.lookAt(0, 1.3, 0);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+container.appendChild(renderer.domElement);
+function resize3D(){
+  const w = container.clientWidth, h = container.clientHeight || (w * 9/16);
+  renderer.setSize(w, h); camera.aspect = w/h; camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize3D); resize3D();
+
+// Lighting
+scene.add(new THREE.AmbientLight(0x38bdf8, 0.55));
+const topLight = new THREE.DirectionalLight(0xe0f2fe, 1.2);
+topLight.position.set(4, 12, 8); scene.add(topLight);
+const coreGlow = new THREE.PointLight(0x0ea5e9, 2.5, 16);
+coreGlow.position.set(0, 2.5, 0); scene.add(coreGlow);
+
+// Reflective Cyber Floor + Grid
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(15, 48),
+  new THREE.MeshStandardMaterial({color:0x070d1a, metalness:0.75, roughness:0.25})
+);
+floor.rotation.x = -Math.PI/2; scene.add(floor);
+const grid = new THREE.GridHelper(24, 24, 0x0ea5e9, 0x0f172a);
+grid.position.y = 0.01; scene.add(grid);
+
+// Central 3D Octagonal Core Server Tower
+const coreTower = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.4, 1.5, 4.4, 8),
+  new THREE.MeshStandardMaterial({color:0x0f172a, metalness:0.8, roughness:0.2})
+);
+coreTower.position.y = 2.2; scene.add(coreTower);
+for(let r=0;r<6;r++){
+  const ring = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.46, 1.46, 0.08, 8),
+    new THREE.MeshBasicMaterial({color:0x38bdf8})
+  );
+  ring.position.y = 0.6 + r*0.65; scene.add(ring);
 }
 
-// 6 Robot Agents in Semi-Circular Server Hall
+// Semi-Circular 3D Server Racks on Perimeter
+for(let i=0;i<12;i++){
+  const ang = Math.PI*0.18 + (i/11)*Math.PI*0.64;
+  if(Math.abs(ang - Math.PI/2) < 0.22) continue;
+  const rack = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 3.6, 0.7),
+    new THREE.MeshStandardMaterial({color:0x0b1324, metalness:0.7, roughness:0.3})
+  );
+  const rad = 8.6;
+  rack.position.set(Math.cos(ang)*rad, 1.8, -Math.sin(ang)*rad);
+  rack.lookAt(0, 1.8, 0); scene.add(rack);
+  const led = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 0.05), new THREE.MeshBasicMaterial({color:0x22d3ee}));
+  led.position.set(0, 0.6, 0.36); rack.add(led);
+}
+
+// Giant 3D Wall LED Trading Screen (Dynamic CanvasTexture)
+const chartCanvas = document.createElement("canvas");
+chartCanvas.width = 512; chartCanvas.height = 256;
+const cctx = chartCanvas.getContext("2d");
+const chartTex = new THREE.CanvasTexture(chartCanvas);
+const ledWall = new THREE.Mesh(
+  new THREE.BoxGeometry(7.2, 3.0, 0.2),
+  new THREE.MeshBasicMaterial({map: chartTex})
+);
+ledWall.position.set(2.2, 4.5, -5.8);
+ledWall.rotation.y = -0.22;
+scene.add(ledWall);
+
+let candles = [];
+for(let i=0;i<20;i++){
+  const o = 3800 + Math.sin(i*0.4)*12, c = o + (Math.random()-0.47)*8;
+  candles.push({o, c, h:Math.max(o,c)+3, l:Math.min(o,c)-3});
+}
+function updateLEDTexture(){
+  cctx.fillStyle = "#040b1a"; cctx.fillRect(0,0,512,256);
+  cctx.strokeStyle = pendingSig ? "#f59e0b" : "#38bdf8"; cctx.lineWidth = 6; cctx.strokeRect(3,3,506,250);
+  cctx.fillStyle = "#38bdf8"; cctx.font = "bold 20px monospace";
+  const lead = liveMarkets[0] ? `${liveMarkets[0].symbol}: ${liveMarkets[0].price} (${liveMarkets[0].direction})` : "XAUUSD LIVE 3D FEED";
+  cctx.fillText(lead, 20, 34);
+  if(pendingSig){
+    cctx.fillStyle = "#fbbf24"; cctx.fillText(`🚨 #${pendingSig.id} ${pendingSig.symbol} ${pendingSig.direction}`, 20, 62);
+  }
+  const minP = Math.min(...candles.map(c=>c.l)), maxP = Math.max(...candles.map(c=>c.h))||minP+1;
+  const mapY = v => 232 - ((v-minP)/(maxP-minP+0.001))*145;
+  candles.forEach((c, idx)=>{
+    const x = 26 + idx*23, bull = c.c >= c.o;
+    cctx.strokeStyle = bull ? "#10b981" : "#ef4444"; cctx.fillStyle = cctx.strokeStyle;
+    cctx.lineWidth = 2; cctx.beginPath(); cctx.moveTo(x, mapY(c.h)); cctx.lineTo(x, mapY(c.l)); cctx.stroke();
+    cctx.fillRect(x-6, Math.min(mapY(c.o),mapY(c.c)), 12, Math.max(4, Math.abs(mapY(c.o)-mapY(c.c))));
+  });
+  chartTex.needsUpdate = true;
+}
+
+// Helper: 3D Floating Name Badge Sprite
+function makeLabel(text, hexCol){
+  const lc = document.createElement("canvas"); lc.width = 256; lc.height = 64;
+  const lx = lc.getContext("2d");
+  lx.fillStyle = "rgba(2,6,23,0.9)"; lx.fillRect(10,10,236,44);
+  lx.strokeStyle = hexCol; lx.lineWidth = 4; lx.strokeRect(10,10,236,44);
+  lx.fillStyle = hexCol; lx.font = "bold 26px monospace"; lx.textAlign = "center";
+  lx.fillText(text, 128, 41);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map: new THREE.CanvasTexture(lc)}));
+  sp.scale.set(1.5, 0.38, 1);
+  return sp;
+}
+
+// Build 6 Articulated 3D Humanoid Robot Agents + Desks
+function createRobotAgent(id, label, x, z, hexCol, numCol){
+  // Workstation Desk + Monitor
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 0.9), new THREE.MeshStandardMaterial({color:0x1e293b, metalness:0.6}));
+  desk.position.set(x, 0.78, z); desk.lookAt(0, 0.78, 0); scene.add(desk);
+  const mon = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.65, 0.06), new THREE.MeshBasicMaterial({color:numCol}));
+  mon.position.set(0, 0.42, 0.28); desk.add(mon);
+
+  // Articulated 3D Robot Group
+  const root = new THREE.Group();
+  const seatOffset = new THREE.Vector3(0, 0, -0.85).applyAxisAngle(new THREE.Vector3(0,1,0), Math.atan2(-x, -z));
+  const home = new THREE.Vector3(x + seatOffset.x, 0, z + seatOffset.z);
+  root.position.copy(home);
+  root.lookAt(x, 0, z);
+
+  const chrome = new THREE.MeshStandardMaterial({color:0xcbd5e1, metalness:0.85, roughness:0.25});
+  const darkMat = new THREE.MeshStandardMaterial({color:0x1e293b, metalness:0.6, roughness:0.4});
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.32), chrome);
+  torso.position.y = 1.15; root.add(torso);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), chrome);
+  head.position.y = 1.72; root.add(head);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.2), new THREE.MeshBasicMaterial({color:numCol}));
+  visor.position.set(0, 1.73, 0.12); root.add(visor);
+
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.14), darkMat);
+  armL.position.set(-0.36, 1.15, 0.15); armL.rotation.x = -0.6; root.add(armL);
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.14), darkMat);
+  armR.position.set(0.36, 1.15, 0.15); armR.rotation.x = -0.6; root.add(armR);
+
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 0.16), darkMat);
+  legL.position.set(-0.15, 0.42, 0); root.add(legL);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 0.16), darkMat);
+  legR.position.set(0.15, 0.42, 0); root.add(legR);
+
+  // Glowing Holographic Setup Cube (visible during Hand-to-Hand!)
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 0.25), new THREE.MeshBasicMaterial({color:0xfacc15, wireframe:false}));
+  cube.position.set(0, 1.25, 0.55); cube.visible = false; root.add(cube);
+
+  // Name Tag on Back / Above Head
+  const tag = makeLabel(label, hexCol);
+  tag.position.set(0, 2.25, 0); root.add(tag);
+
+  scene.add(root);
+  return {id, label, root, home, deskPos:new THREE.Vector3(x,0,z), armL, armR, legL, legR, head, cube, state:"SIT"};
+}
+
 const agents = [
-  {id:"BINANCE",  label:"BINANCE",  homeX:245, homeY:255, x:245, y:255, col:"#facc15", scale:0.74, state:"SIT", holding:false},
-  {id:"YAHOO",    label:"YAHOO/FX", homeX:715, homeY:255, x:715, y:255, col:"#38bdf8", scale:0.74, state:"SIT", holding:false},
-  {id:"SCANNER",  label:"SCANNER",  homeX:175, homeY:355, x:175, y:355, col:"#0ea5e9", scale:0.90, state:"SIT", holding:false},
-  {id:"BOT",      label:"BOT",      homeX:785, homeY:355, x:785, y:355, col:"#a855f7", scale:0.90, state:"SIT", holding:false},
-  {id:"GROQ",     label:"GROQ AI",  homeX:345, homeY:435, x:345, y:435, col:"#c084fc", scale:1.05, state:"SIT", holding:false},
-  {id:"CTRADER",  label:"cTRADER",  homeX:615, homeY:435, x:615, y:435, col:"#10b981", scale:1.05, state:"SIT", holding:false}
+  createRobotAgent("BINANCE", "BINANCE",  -4.2, -1.8, "#facc15", 0xfacc15),
+  createRobotAgent("YAHOO",   "YAHOO/FX",  4.2, -1.8, "#38bdf8", 0x38bdf8),
+  createRobotAgent("SCANNER", "SCANNER",  -5.0,  1.5, "#0ea5e9", 0x0ea5e9),
+  createRobotAgent("BOT",     "BOT",       5.0,  1.5, "#a855f7", 0xa855f7),
+  createRobotAgent("GROQ",    "GROQ AI",  -2.5,  3.8, "#c084fc", 0xc084fc),
+  createRobotAgent("CTRADER", "cTRADER",   2.5,  3.8, "#10b981", 0x10b981)
 ];
 
 const steps = [
-  {from:"BINANCE", to:"SCANNER",  msg:"CRYPTO OHLC FEED"},
-  {from:"YAHOO",   to:"SCANNER",  msg:"GOLD/FX CANDLES"},
-  {from:"SCANNER", to:"GROQ",     msg:"A+ SWEEP SETUP"},
-  {from:"GROQ",    to:"BOT",      msg:"AI VALIDATED 94%"},
-  {from:"BOT",     to:"CTRADER",  msg:"CEO APPROVED ORDER"}
+  {from:"BINANCE", to:"SCANNER", msg:"CRYPTO OHLC FEED"},
+  {from:"YAHOO",   to:"SCANNER", msg:"GOLD & FOREX FEED"},
+  {from:"SCANNER", to:"GROQ",    msg:"A+ SWEEP SETUP"},
+  {from:"GROQ",    to:"BOT",     msg:"AI VALIDATED 94%"},
+  {from:"BOT",     to:"CTRADER", msg:"CEO APPROVED ORDER"}
 ];
-let stepIdx = 0;
-let transfer = {active:false, phase:"IDLE", timer:0, from:null, to:null, msg:""};
+let stepIdx = 0, transfer = {active:false, phase:"IDLE", timer:0, from:null, to:null, msg:""}, idleTicks = 0;
 
 function startTransfer(fromId, toId, msg){
   const f = agents.find(a=>a.id===fromId), r = agents.find(a=>a.id===toId);
   if(!f || !r) return;
   transfer = {active:true, phase:"STAND", timer:0, from:f, to:r, msg};
-  f.holding = true;
+  f.cube.visible = true;
+  document.getElementById("actBanner").textContent = `🚶 ${f.label} STANDING UP → ${r.label} (${msg})`;
 }
 
+let t = 0;
+function animate3D(){
+  requestAnimationFrame(animate3D);
+  t += 0.04;
+  if(Math.floor(t*20)%25===0){
+    const last = candles[candles.length-1], o = last.c, c = o + (Math.random()-0.48)*7;
+    candles.shift(); candles.push({o, c, h:Math.max(o,c)+3, l:Math.min(o,c)-3});
+    updateLEDTexture();
+  }
+
+  // Subtle CCTV Camera Pan
+  camera.position.x = Math.sin(t*0.18) * 1.1;
+  camera.lookAt(0, 1.3, 0);
+
+  // Transfer Choreography
+  if(!transfer.active){
+    idleTicks++;
+    if(idleTicks > 100){ idleTicks = 0; const st = steps[stepIdx++ % steps.length]; startTransfer(st.from, st.to, st.msg); }
+  } else {
+    const f = transfer.from, r = transfer.to;
+    transfer.timer++;
+    if(transfer.phase==="STAND"){
+      f.state = "STAND";
+      if(transfer.timer > 18){ transfer.phase = "WALK_TO"; transfer.timer = 0; }
+    } else if(transfer.phase==="WALK_TO"){
+      f.state = "WALK";
+      const target = r.home.clone().lerp(f.home, 0.22);
+      f.root.position.lerp(target, 0.06);
+      f.root.lookAt(r.home.x, 0, r.home.z);
+      if(f.root.position.distanceTo(target) < 0.35){ transfer.phase = "HANDOVER"; transfer.timer = 0; }
+    } else if(transfer.phase==="HANDOVER"){
+      f.state = "HANDOVER"; r.state = "RECEIVE";
+      r.root.lookAt(f.root.position.x, 0, f.root.position.z);
+      document.getElementById("actBanner").textContent = `🤝 HAND-TO-HAND: ${f.label} → ${r.label} (${transfer.msg})`;
+      if(transfer.timer === 28){ f.cube.visible = false; r.cube.visible = true; }
+      if(transfer.timer > 55){ transfer.phase = "WALK_BACK"; transfer.timer = 0; r.state = "SIT"; r.cube.visible = false; r.root.lookAt(r.deskPos.x, 0, r.deskPos.z); }
+    } else if(transfer.phase==="WALK_BACK"){
+      f.state = "WALK";
+      f.root.position.lerp(f.home, 0.07);
+      f.root.lookAt(f.home.x, 0, f.home.z);
+      if(f.root.position.distanceTo(f.home) < 0.15){
+        f.root.position.copy(f.home); f.root.lookAt(f.deskPos.x, 0, f.deskPos.z);
+        f.state = "SIT"; transfer.active = false; transfer.phase = "IDLE";
+        document.getElementById("actBanner").textContent = "🤖 3D AGENTS SCANNING LIVE MARKETS...";
+      }
+    }
+  }
+
+  // Animate 3D Robot Limbs
+  agents.forEach((a, idx)=>{
+    if(a.state==="SIT"){
+      a.root.position.y = -0.18;
+      a.armL.rotation.x = -0.7 + Math.sin(t*12+idx)*0.15;
+      a.armR.rotation.x = -0.7 - Math.sin(t*12+idx)*0.15;
+      a.legL.rotation.x = -0.9; a.legR.rotation.x = -0.9;
+      a.head.rotation.y = Math.sin(t*1.8+idx)*0.25;
+    } else if(a.state==="WALK"){
+      a.root.position.y = Math.abs(Math.sin(t*10))*0.08;
+      a.legL.rotation.x = Math.sin(t*10)*0.55;
+      a.legR.rotation.x = -Math.sin(t*10)*0.55;
+      a.armL.rotation.x = -Math.sin(t*10)*0.4;
+      a.armR.rotation.x = Math.sin(t*10)*0.4;
+    } else if(a.state==="HANDOVER" || a.state==="RECEIVE"){
+      a.root.position.y = 0;
+      a.legL.rotation.x = 0; a.legR.rotation.x = 0;
+      a.armL.rotation.x = -1.35; a.armR.rotation.x = -1.35;
+    } else {
+      a.root.position.y = 0; a.legL.rotation.x = 0; a.legR.rotation.x = 0;
+    }
+  });
+
+  document.getElementById("clk").textContent = new Date().toISOString().replace("T"," ").slice(0,19);
+  renderer.render(scene, camera);
+}
+updateLEDTexture();
+animate3D();
+
+// --- LIVE BACKEND API + CEO PIN ---
 function loadAll(){
   fetch(API+"/api/markets").then(r=>r.json()).then(d=>{
     liveMarkets = d.markets || [];
-    document.getElementById("sysStatus").textContent = "🟢 ONLINE 24/7 • REAL-TIME ENGINE";
+    document.getElementById("sysStatus").textContent = "🟢 ONLINE 24/7 • REAL-TIME 3D ENGINE";
     document.getElementById("mkt").innerHTML = liveMarkets.map(m=>
       `<div class="box"><div class="lbl">${m.symbol} (${m.direction||'-'})</div><div class="val">${m.price||'N/A'}</div></div>`
     ).join('');
@@ -124,19 +364,15 @@ function loadAll(){
   fetch(API+"/api/signals").then(r=>r.json()).then(d=>{
     const sigs = d.signals || [];
     pendingSig = sigs.find(x => x.status === "PENDING_APPROVAL") || null;
-    const lbl = document.getElementById("pendingLabel");
-    if(pendingSig){
-      lbl.textContent = `| 🚨 PENDING #${pendingSig.id}: ${pendingSig.symbol} ${pendingSig.direction} @ ${pendingSig.entry}`;
-    } else {
-      lbl.textContent = "| No pending order";
-    }
+    document.getElementById("pendingLabel").textContent = pendingSig
+      ? `| 🚨 PENDING #${pendingSig.id}: ${pendingSig.symbol} ${pendingSig.direction} @ ${pendingSig.entry}`
+      : "| No pending order";
   }).catch(()=>{});
 }
-loadAll();
-setInterval(loadAll, 6000);
+loadAll(); setInterval(loadAll, 6000);
 
 function toggleLock(){
-  if(ceoPin){ lockCeo(); }
+  if(ceoPin) lockCeo();
   else { document.getElementById("pinInput").value=""; document.getElementById("pinModal").classList.add("open"); }
 }
 function closeModal(){ document.getElementById("pinModal").classList.remove("open"); }
@@ -156,7 +392,6 @@ function lockCeo(){
   document.getElementById("lockBtn").classList.remove("unlocked");
   document.getElementById("lockBtn").textContent = "🔒 CEO";
 }
-
 function sendCeoAction(action){
   if(!pendingSig){ document.getElementById("out").textContent = "No PENDING_APPROVAL order. Click LIVE SCAN first."; return; }
   const out = document.getElementById("out");
@@ -167,247 +402,18 @@ function sendCeoAction(action){
     body: JSON.stringify({signal_id: pendingSig.id, action, pin: ceoPin})
   }).then(r=>r.json()).then(d=>{
     if(d.error && d.error.includes("PIN")){ alert("Wrong 6-digit PIN!"); lockCeo(); return; }
-    out.textContent = JSON.stringify(d, null, 2);
-    loadAll();
+    out.textContent = JSON.stringify(d, null, 2); loadAll();
   }).catch(e=>{ out.textContent = "Error: "+e; });
 }
-
 function liveScan(){
   const out = document.getElementById("out");
   out.textContent = "Running Live Market Scan + Groq AI + Telegram...";
   startTransfer("SCANNER", "GROQ", "LIVE SCAN -> AI");
   fetch(API+"/api/analyze").then(r=>r.json()).then(d=>{
     out.textContent = JSON.stringify(d, null, 2);
-    startTransfer("GROQ", "BOT", "DISPATCH TO TG");
-    loadAll();
+    startTransfer("GROQ", "BOT", "DISPATCH TO TG"); loadAll();
   }).catch(e=>{ out.textContent = "Error: "+e; });
 }
-
-let t = 0;
-let idleTicks = 0;
-
-function updateTransfer(){
-  if(!transfer.active){
-    idleTicks++;
-    if(idleTicks > 110){
-      idleTicks = 0;
-      const st = steps[stepIdx % steps.length];
-      stepIdx++;
-      startTransfer(st.from, st.to, st.msg);
-    }
-    return;
-  }
-  const f = transfer.from, r = transfer.to;
-  transfer.timer++;
-  if(transfer.phase === "STAND"){
-    f.state = "STAND";
-    if(transfer.timer > 20){ transfer.phase = "WALK_TO"; transfer.timer = 0; }
-  } else if(transfer.phase === "WALK_TO"){
-    f.state = "WALK";
-    const tx = r.homeX + (f.homeX < r.homeX ? -42 : 42);
-    const ty = r.homeY - 6;
-    f.x += (tx - f.x) * 0.06;
-    f.y += (ty - f.y) * 0.06;
-    if(Math.hypot(tx - f.x, ty - f.y) < 6){ transfer.phase = "HANDOVER"; transfer.timer = 0; }
-  } else if(transfer.phase === "HANDOVER"){
-    f.state = "HANDOVER";
-    r.state = "RECEIVE";
-    if(transfer.timer === 28){ f.holding = false; r.holding = true; }
-    if(transfer.timer > 60){ transfer.phase = "WALK_BACK"; transfer.timer = 0; r.state = "SIT"; r.holding = false; }
-  } else if(transfer.phase === "WALK_BACK"){
-    f.state = "WALK";
-    f.x += (f.homeX - f.x) * 0.065;
-    f.y += (f.homeY - f.y) * 0.065;
-    if(Math.hypot(f.homeX - f.x, f.homeY - f.y) < 4){
-      f.x = f.homeX; f.y = f.homeY; f.state = "SIT";
-      transfer.active = false; transfer.phase = "IDLE";
-    }
-  }
-}
-
-function drawDesk(a){
-  const s = a.scale, x = a.homeX, y = a.homeY;
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-  // Curved Workstation Desk
-  ctx.fillStyle = "#162033"; ctx.fillRect(-58, -10, 116, 22);
-  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1.2; ctx.strokeRect(-58, -10, 116, 22);
-  // Dual Monitors
-  [-24, 24].forEach((mx, i)=>{
-    ctx.fillStyle = "#020617"; ctx.fillRect(mx-21, -46, 42, 32);
-    ctx.strokeStyle = a.col; ctx.lineWidth = 1.5; ctx.strokeRect(mx-21, -46, 42, 32);
-    ctx.strokeStyle = a.col; ctx.lineWidth = 1.2; ctx.beginPath();
-    for(let k=0;k<6;k++){
-      const py = -30 + Math.sin(t*4 + k + i + x)*7;
-      if(k===0) ctx.moveTo(mx-16+k*6, py); else ctx.lineTo(mx-16+k*6, py);
-    }
-    ctx.stroke();
-  });
-  // Empty Swivel Chair Base (visible when robot stands up!)
-  ctx.fillStyle = "#0f172a"; ctx.fillRect(-16, 16, 32, 16);
-  ctx.strokeStyle = "#475569"; ctx.strokeRect(-16, 16, 32, 16);
-  ctx.restore();
-}
-
-function drawRobot(a){
-  const s = a.scale;
-  const standOff = a.state === "SIT" ? 0 : -14;
-  const walkBob = a.state === "WALK" ? Math.abs(Math.sin(t*10))*4 : 0;
-  const legSwing = a.state === "WALK" ? Math.sin(t*10)*8 : 0;
-  const typeArm = a.state === "SIT" ? Math.sin(t*14)*3 : 0;
-  const headTurn = a.state === "SIT" ? Math.sin(t*2 + a.homeX)*3 : 0;
-
-  ctx.save();
-  ctx.translate(a.x, a.y + standOff - walkBob);
-  ctx.scale(s, s);
-
-  // Legs (shown when standing/walking)
-  if(a.state !== "SIT"){
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillRect(-10, 26 + legSwing*0.4, 7, 22);
-    ctx.fillRect(3, 26 - legSwing*0.4, 7, 22);
-  }
-
-  // Metallic Chrome Torso
-  const grad = ctx.createLinearGradient(-20, -4, 20, 28);
-  grad.addColorStop(0, "#cbd5e1"); grad.addColorStop(0.5, "#64748b"); grad.addColorStop(1, "#334155");
-  ctx.fillStyle = grad;
-  ctx.beginPath(); ctx.roundRect(-20, -2, 40, 32, 8); ctx.fill();
-  ctx.strokeStyle = a.col; ctx.lineWidth = 1.4; ctx.stroke();
-
-  // Articulated Arms
-  ctx.fillStyle = "#94a3b8";
-  if(a.state === "HANDOVER" || a.state === "RECEIVE"){
-    // Reaching out hand-to-hand!
-    const dir = (a.state==="HANDOVER" && transfer.to.homeX > a.homeX) || (a.state==="RECEIVE" && transfer.from.homeX > a.homeX) ? 1 : -1;
-    ctx.fillRect(dir > 0 ? 18 : -38, 2, 22, 7);
-    if(a.holding){
-      ctx.fillStyle = "#facc15";
-      ctx.beginPath(); ctx.arc(dir*40, 5, 6, 0, Math.PI*2); ctx.fill();
-    }
-  } else {
-    // Typing on keyboard / swinging while walking
-    ctx.fillRect(-26, 2 + typeArm + legSwing*0.5, 7, 17);
-    ctx.fillRect(19, 2 - typeArm - legSwing*0.5, 7, 17);
-    if(a.holding){
-      ctx.fillStyle = "#facc15";
-      ctx.beginPath(); ctx.arc(24, 16, 5, 0, Math.PI*2); ctx.fill();
-    }
-  }
-
-  // Humanoid Robot Head + Glowing Visor
-  ctx.fillStyle = "#cbd5e1";
-  ctx.beginPath(); ctx.arc(headTurn*0.4, -13, 10, 0, Math.PI*2); ctx.fill();
-  ctx.fillStyle = a.col;
-  ctx.fillRect(-7 + headTurn*0.6, -16, 14, 4);
-
-  // Glowing Name Tag on Robot's Back!
-  ctx.fillStyle = "#020617";
-  ctx.fillRect(-22, 6, 44, 14);
-  ctx.strokeStyle = a.col; ctx.lineWidth = 1; ctx.strokeRect(-22, 6, 44, 14);
-  ctx.fillStyle = a.col; ctx.font = "bold 8.5px monospace"; ctx.textAlign = "center";
-  ctx.fillText(a.label, 0, 16);
-
-  ctx.restore();
-}
-
-function draw(){
-  t += 0.035;
-  updateTransfer();
-
-  if(Math.floor(t*25) % 28 === 0){
-    const last = candles[candles.length-1], o = last.c, c = o + (Math.random()-0.48)*7;
-    candles.shift(); candles.push({o, c, h:Math.max(o,c)+3, l:Math.min(o,c)-3});
-  }
-
-  // Dark Cinematic Server Hall
-  ctx.fillStyle = "#050914"; ctx.fillRect(0, 0, 960, 540);
-  const rad = ctx.createRadialGradient(480, 260, 40, 480, 280, 480);
-  rad.addColorStop(0, "rgba(14,165,233,0.16)"); rad.addColorStop(1, "rgba(2,6,17,0.95)");
-  ctx.fillStyle = rad; ctx.fillRect(0, 0, 960, 540);
-
-  // Perspective Floor Grid & Floor Cables
-  ctx.strokeStyle = "rgba(56,189,248,0.12)"; ctx.lineWidth = 1;
-  for(let i=0;i<=14;i++){ ctx.beginPath(); ctx.moveTo(480+(i-7)*42, 220); ctx.lineTo(480+(i-7)*125, 540); ctx.stroke(); }
-  for(let y=240;y<540;y+=38){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(960,y); ctx.stroke(); }
-
-  // Curved Side Server Racks
-  for(let i=0;i<5;i++){
-    const lx = 18 + i*26, rx = 918 - i*26, ry = 135 - i*8, rh = 200 - i*12;
-    [lx, rx].forEach(sx=>{
-      ctx.fillStyle = "#0b1324"; ctx.fillRect(sx, ry, 22, rh);
-      ctx.strokeStyle = "#1e293b"; ctx.strokeRect(sx, ry, 22, rh);
-      for(let b=0;b<8;b++){
-        ctx.fillStyle = Math.sin(t*5+b+sx)>0 ? "#38bdf8" : "#10b981";
-        ctx.fillRect(sx+5, ry+12+b*20, 12, 3);
-      }
-    });
-  }
-
-  // Central Octagonal Core Server Tower
-  ctx.fillStyle = "#0a1326"; ctx.fillRect(425, 130, 110, 190);
-  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.strokeRect(425, 130, 110, 190);
-  for(let row=0;row<10;row++){
-    ctx.fillStyle = "#020617"; ctx.fillRect(435, 142+row*17, 90, 11);
-    ctx.fillStyle = Math.sin(t*4+row)>0 ? "#38bdf8" : "#22d3ee";
-    ctx.fillRect(442, 145+row*17, 76, 4);
-  }
-
-  // Top-Right Giant Curved LED Trading Chart Wall
-  ctx.fillStyle = "#060e20"; ctx.fillRect(525, 22, 395, 125);
-  ctx.strokeStyle = pendingSig ? "#f59e0b" : "#38bdf8"; ctx.lineWidth = 2.5; ctx.strokeRect(525, 22, 395, 125);
-  ctx.fillStyle = "#38bdf8"; ctx.font = "bold 11px monospace"; ctx.textAlign = "left";
-  const lead = liveMarkets[0] ? `${liveMarkets[0].symbol}: ${liveMarkets[0].price}` : "XAUUSD LIVE CHART";
-  ctx.fillText("📺 " + lead, 538, 40);
-  if(pendingSig){
-    ctx.fillStyle = "#fbbf24"; ctx.textAlign = "right";
-    ctx.fillText(`🚨 #${pendingSig.id} ${pendingSig.symbol} ${pendingSig.direction}`, 908, 40);
-  }
-  const minP = Math.min(...candles.map(c=>c.l)), maxP = Math.max(...candles.map(c=>c.h)) || minP+1;
-  const mapY = v => 136 - ((v-minP)/(maxP-minP+0.001))*82;
-  candles.forEach((c, idx)=>{
-    const cx = 545 + idx*15, bull = c.c >= c.o;
-    ctx.strokeStyle = bull ? "#10b981" : "#ef4444"; ctx.fillStyle = ctx.strokeStyle;
-    ctx.beginPath(); ctx.moveTo(cx, mapY(c.h)); ctx.lineTo(cx, mapY(c.l)); ctx.stroke();
-    ctx.fillRect(cx-3.5, Math.min(mapY(c.o), mapY(c.c)), 7, Math.max(3, Math.abs(mapY(c.o)-mapY(c.c))));
-  });
-
-  // Draw Desks first, then Robots sorted by Y (depth!)
-  agents.forEach(drawDesk);
-  [...agents].sort((a,b)=>a.y-b.y).forEach(drawRobot);
-
-  // Handover Action Banner
-  if(transfer.active){
-    ctx.fillStyle = "rgba(2,6,23,0.88)"; ctx.fillRect(280, 488, 400, 32);
-    ctx.strokeStyle = "#facc15"; ctx.lineWidth = 1.5; ctx.strokeRect(280, 488, 400, 32);
-    ctx.fillStyle = "#facc15"; ctx.font = "bold 12px monospace"; ctx.textAlign = "center";
-    const actTxt = transfer.phase==="HANDOVER" ? `🤝 HAND-TO-HAND: ${transfer.from.label} → ${transfer.to.label} (${transfer.msg})` : `🚶 ${transfer.from.label} TRANSFERRING: ${transfer.msg}`;
-    ctx.fillText(actTxt, 480, 509);
-  }
-
-  // CCTV Corner Brackets & CAM-04 REC HUD
-  ctx.strokeStyle = "rgba(255,255,255,0.45)"; ctx.lineWidth = 2;
-  [[14,14,1,1],[946,14,-1,1],[14,526,1,-1],[946,526,-1,-1]].forEach(([bx,by,dx,dy])=>{
-    ctx.beginPath(); ctx.moveTo(bx, by+dy*24); ctx.lineTo(bx, by); ctx.lineTo(bx+dx*24, by); ctx.stroke();
-  });
-  ctx.textAlign = "left"; ctx.fillStyle = "#f8fafc"; ctx.font = "bold 12px monospace";
-  ctx.fillText("CAM-04 / LEVEL-03", 26, 36);
-  ctx.fillStyle = "#94a3b8"; ctx.font = "11px monospace";
-  ctx.fillText("SLG SECURE SERVER HALL", 26, 52);
-
-  ctx.textAlign = "right";
-  if(Math.sin(t*3)>-0.3){ ctx.fillStyle="#ef4444"; ctx.beginPath(); ctx.arc(888,32,5.5,0,Math.PI*2); ctx.fill(); }
-  ctx.fillStyle = "#f8fafc"; ctx.font = "bold 12px monospace";
-  ctx.fillText("REC", 932, 36);
-  ctx.fillStyle = "#94a3b8"; ctx.font = "11px monospace";
-  ctx.fillText(new Date().toISOString().replace("T"," ").slice(0,19), 932, 52);
-
-  // Scanlines
-  ctx.fillStyle = "rgba(255,255,255,0.02)";
-  for(let y=0;y<540;y+=4) ctx.fillRect(0,y,960,1);
-
-  requestAnimationFrame(draw);
-}
-draw();
 </script>
 </body>
 </html>
