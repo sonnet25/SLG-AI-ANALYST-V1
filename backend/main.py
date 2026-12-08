@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-import asyncio, json, os, sqlite3, time, urllib.request, urllib.error
+import asyncio, subprocess, json, os, sqlite3, time, urllib.request, urllib.error
 from starlette.applications import Starlette
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
@@ -200,7 +200,18 @@ async def tg_webhook(request):
             msg = cq.get("message") or {}
             cid, mid = (msg.get("chat") or {}).get("id"), msg.get("message_id")
             old_txt = (msg.get("text") or "").replace("⏳ Status: PENDING YOUR APPROVAL", "").strip()
-            badge = f"✅ APPROVED (#{sig_id}) — Logged in DB" if action == "APPROVE" else f"❌ REJECTED (#{sig_id}) — Cancelled"
+            if action == "APPROVE":
+                with sqlite3.connect(DB_PATH) as c:
+                    row = c.execute("SELECT symbol,direction,entry,sl,tp FROM signals WHERE id=?", (int(sig_id),)).fetchone()
+                if row:
+                    p_res = await asyncio.to_thread(subprocess.run, ["python3", "backend/ctrader_exec.py", row[0], row[1], str(row[2]), str(row[3]), str(row[4])], capture_output=True, text=True, timeout=25)
+                    try: ex = json.loads(p_res.stdout.strip().splitlines()[-1])
+                    except Exception: ex = {"ok": False, "message": p_res.stderr[-200:] or "Exec error"}
+                    badge = f"✅ EXECUTED ON cTRADER (#{sig_id})\n{ex.get("message")}" if ex.get("ok") else f"⚠️ APPROVED (#{sig_id}) — cTrader Error:\n{ex.get("message")}"
+                else:
+                    badge = f"✅ APPROVED (#{sig_id})"
+            else:
+                badge = f"❌ REJECTED (#{sig_id}) — Cancelled"
             await asyncio.to_thread(tg_api, "answerCallbackQuery", {"callback_query_id": cq["id"], "text": badge})
             await asyncio.to_thread(tg_api, "editMessageText", {"chat_id": cid, "message_id": mid, "text": f"{old_txt}\n\n{badge}"})
             return JSONResponse({"ok": True})
