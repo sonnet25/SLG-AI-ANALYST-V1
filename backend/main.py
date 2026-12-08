@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import asyncio, json, os, sqlite3, time, urllib.request, urllib.error
 from starlette.applications import Starlette
 from starlette.responses import HTMLResponse, JSONResponse
@@ -228,11 +229,43 @@ async def tg_webhook(request):
         pass
     return JSONResponse({"ok": True})
 
+
+async def auto_scanner_loop():
+    await asyncio.sleep(15)
+    while True:
+        try:
+            cid = env("TELEGRAM_AUTHORIZED_CHAT_ID", "0")
+            if cid and cid != "0":
+                res = await asyncio.gather(*(asyncio.to_thread(analyze_symbol, sym) for sym in SYMBOLS))
+                for setup in res:
+                    if setup.get("ok") and setup.get("score", 0) >= 90:
+                        now = int(time.time())
+                        with sqlite3.connect(DB_PATH) as c:
+                            recent = c.execute(
+                                "SELECT id FROM signals WHERE symbol=? AND direction=? AND created_at > ?",
+                                (setup["symbol"], setup["direction"], now - 7200)
+                            ).fetchone()
+                        if not recent:
+                            ai = await asyncio.to_thread(call_groq_with_setup, setup)
+                            if ai.get("ok"):
+                                await asyncio.to_thread(save_and_send_signal, setup, ai["reply"], cid)
+                                break
+        except Exception:
+            pass
+        await asyncio.sleep(300)
+
+@asynccontextmanager
+async def lifespan(app):
+    task = asyncio.create_task(auto_scanner_loop())
+    yield
+    task.cancel()
+
 app = Starlette(
     routes=[
         Route("/", home), Route("/health", health), Route("/api/markets", markets),
         Route("/api/signals", signals_list), Route("/api/analyze", analyze),
         Route("/telegram/webhook", tg_webhook, methods=["POST"])
     ],
+    lifespan=lifespan,
     middleware=[Middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])]
 )
