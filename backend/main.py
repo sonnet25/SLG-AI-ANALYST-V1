@@ -2,6 +2,8 @@ import asyncio, json, os, urllib.request, urllib.error
 from starlette.applications import Starlette
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
+from starlette.middleware import Middleware
+from starlette.middleware.cors import CORSMiddleware
 
 def env(k, d=""): return os.environ.get(k, d).strip()
 
@@ -71,4 +73,4 @@ async def analyze(request):
     tg = await asyncio.to_thread(send_telegram, ai.get("reply", ai.get("error", ""))) if ai.get("ok") else {"sent": False, "reason": "AI failed"}
     return JSONResponse({"groq_ai": ai, "telegram": tg})
 
-app = Starlette(routes=[Route("/", home), Route("/health", health), Route("/api/analyze", analyze)])
+app = Starlette(routes=[Route("/", home), Route("/health", health), Route("/api/analyze", analyze)], middleware=[Middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],)])
