@@ -15,8 +15,10 @@ def init_db():
         c.execute("""CREATE TABLE IF NOT EXISTS signals (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             symbol TEXT, direction TEXT, entry REAL, sl REAL, tp REAL,
-            rr REAL, score INTEGER, ai_note TEXT, status TEXT, created_at INTEGER
+            rr REAL, score INTEGER, ai_note TEXT, status TEXT, created_at INTEGER, pos_id INTEGER DEFAULT 0
         )""")
+        try: c.execute("ALTER TABLE signals ADD COLUMN pos_id INTEGER DEFAULT 0")
+        except Exception: pass
 
 init_db()
 
@@ -261,6 +263,24 @@ async def auto_scanner_loop():
                             if ai.get("ok"):
                                 await asyncio.to_thread(save_and_send_signal, setup, ai["reply"], cid)
                                 break
+        except Exception:
+            pass
+        try:
+            cid = env("TELEGRAM_AUTHORIZED_CHAT_ID", "0")
+            with sqlite3.connect(DB_PATH) as c:
+                opens = c.execute("SELECT id,symbol,direction,entry,pos_id FROM signals WHERE status='OPEN_ON_CTRADER' AND pos_id>0").fetchall()
+            if opens and cid != "0":
+                ids = ",".join(str(r[4]) for r in opens)
+                pr = await asyncio.to_thread(subprocess.run, ["python3", "backend/ctrader_check_closed.py", ids], capture_output=True, text=True, timeout=25)
+                closed = json.loads(pr.stdout.strip().splitlines()[-1]).get("closed", [])
+                for cl in closed:
+                    row = next((r for r in opens if r[4] == cl["pos_id"]), None)
+                    if row:
+                        with sqlite3.connect(DB_PATH) as c:
+                            c.execute("UPDATE signals SET status='CLOSED' WHERE id=?", (row[0],))
+                        icon = "🟢 PROFIT" if cl["pnl"] >= 0 else "🔴 LOSS"
+                        msg = f"🏁 TRADE CLOSED (#{row[0]})\n━━━━━━━━━━━━━━━━━━\n📊 {row[1]} | {row[2]}\n💰 Entry: {row[3]} → Close: {cl['close_price']}\n💵 Net PnL: ${cl['pnl']} ({icon})"
+                        await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": msg})
         except Exception:
             pass
         await asyncio.sleep(300)

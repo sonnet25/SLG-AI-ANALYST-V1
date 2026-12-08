@@ -39,8 +39,8 @@ def refresh_tokens(cid, csec, rtok):
     except Exception as e:
         return None, None, str(e)
 
-def out(ok, msg):
-    print(json.dumps({"ok": ok, "message": msg}))
+def out(ok, msg, pos_id=0):
+    print(json.dumps({"ok": ok, "message": msg, "pos_id": pos_id}))
     if reactor.running: reactor.stop()
 
 def main():
@@ -68,7 +68,7 @@ def main():
             if err_code or data.executionType == 7:
                 return out(False, f"cTrader Rejected ({data.executionType}): {err_code}")
             pos_id = data.position.positionId if data.HasField("position") else 0
-            return out(True, f"FILLED! PosID: {pos_id} | Vol: {state['vol']} | {sym} {side}")
+            return out(True, f"FILLED! PosID: {pos_id} | Vol: {state['vol']} | {sym} {side}", pos_id)
         out(False, f"Unexpected response: {type(data).__name__}")
 
     def on_sym_detail(res):
