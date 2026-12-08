@@ -313,10 +313,46 @@ async def lifespan(app):
     yield
     task.cancel()
 
+
+async def signal_action(request):
+    try:
+        body = await request.json()
+        pin = str(body.get("pin", "")).strip()
+        expected = env("CEO_PIN", "123456")
+        if pin != expected:
+            return JSONResponse({"ok": False, "error": "Invalid 6-digit CEO PIN"}, status_code=403)
+        sig_id = int(body.get("signal_id", 0))
+        action = str(body.get("action", "")).upper()
+        if not sig_id or action not in ("APPROVE", "REJECT"):
+            return JSONResponse({"ok": False, "error": "Invalid signal_id or action"}, status_code=400)
+        with sqlite3.connect(DB_PATH) as c:
+            row = c.execute("SELECT symbol,direction,entry,sl,tp FROM signals WHERE id=?", (sig_id,)).fetchone()
+        if not row:
+            return JSONResponse({"ok": False, "error": "Signal not found"}, status_code=404)
+        cid = env("TELEGRAM_AUTHORIZED_CHAT_ID", "0")
+        if action == "APPROVE":
+            pr = await asyncio.to_thread(subprocess.run, ["python3", "backend/ctrader_exec.py", row[0], row[1], str(row[2]), str(row[3]), str(row[4])], capture_output=True, text=True, timeout=25)
+            try: ex = json.loads(pr.stdout.strip().splitlines()[-1])
+            except Exception: ex = {"ok": False, "message": pr.stderr[-200:] or "Exec error"}
+            new_st = "OPEN_ON_CTRADER" if ex.get("ok") else "APPROVED"
+            with sqlite3.connect(DB_PATH) as c:
+                c.execute("UPDATE signals SET status=?, pos_id=? WHERE id=?", (new_st, int(ex.get("pos_id", 0) or 0), sig_id))
+            if cid != "0":
+                await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": f"👑 CEO APPROVED FROM CCTV (#{sig_id})\n{row[0]} {row[1]} -> {ex.get('message')}"})
+            return JSONResponse({"ok": ex.get("ok", False), "status": new_st, "detail": ex.get("message")})
+        else:
+            with sqlite3.connect(DB_PATH) as c:
+                c.execute("UPDATE signals SET status='REJECTED' WHERE id=?", (sig_id,))
+            if cid != "0":
+                await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": f"👑 CEO REJECTED FROM CCTV (#{sig_id}) — {row[0]} {row[1]}"})
+            return JSONResponse({"ok": True, "status": "REJECTED", "detail": "Cancelled by CEO"})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+
 app = Starlette(
     routes=[
         Route("/", home), Route("/health", health), Route("/api/markets", markets),
-        Route("/api/signals", signals_list), Route("/api/analyze", analyze),
+        Route("/api/signals", signals_list), Route("/api/analyze", analyze), Route("/api/signal-action", signal_action, methods=["POST"]),
         Route("/telegram/webhook", tg_webhook, methods=["POST"])
     ],
     lifespan=lifespan,
