@@ -318,7 +318,7 @@ async def signal_action(request):
     try:
         body = await request.json()
         pin = str(body.get("pin", "")).strip()
-        expected = env("CEO_PIN", "123456")
+        expected = env("CEO_PIN", "123456").strip("\"\x27 ")
         if pin != expected:
             return JSONResponse({"ok": False, "error": "Invalid 6-digit CEO PIN"}, status_code=403)
         sig_id = int(body.get("signal_id", 0))
@@ -349,10 +349,22 @@ async def signal_action(request):
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
+
+async def verify_pin(request):
+    try:
+        body = await request.json()
+        pin = str(body.get("pin", "")).strip()
+        expected = env("CEO_PIN", "123456").strip("\"\x27 ")
+        if pin == expected:
+            return JSONResponse({"ok": True})
+        return JSONResponse({"ok": False, "error": "Wrong PIN"}, status_code=403)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+
 app = Starlette(
     routes=[
         Route("/", home), Route("/health", health), Route("/api/markets", markets),
-        Route("/api/signals", signals_list), Route("/api/analyze", analyze), Route("/api/signal-action", signal_action, methods=["POST"]),
+        Route("/api/signals", signals_list), Route("/api/analyze", analyze), Route("/api/signal-action", signal_action, methods=["POST"]), Route("/api/verify-pin", verify_pin, methods=["POST"]),
         Route("/telegram/webhook", tg_webhook, methods=["POST"])
     ],
     lifespan=lifespan,

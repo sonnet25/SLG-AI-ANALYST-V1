@@ -12,7 +12,7 @@
   h1{color:#38bdf8;margin:0;font-size:17px} .sub{color:#94a3b8;font-size:11px}
   .ceo-lock{background:#111827;border:1px solid #334155;color:#94a3b8;padding:6px 12px;border-radius:99px;font-size:12px;cursor:pointer;font-weight:600}
   .ceo-lock.unlocked{border-color:#10b981;color:#34d399;background:#064e3b}
-  .led-frame{position:relative;border:3px solid #1e293b;border-radius:14px;overflow:hidden;background:#020617;aspect-ratio:16/9}
+  .led-frame{position:relative;border:3px solid #1e293b;border-radius:14px;overflow:hidden;background:#040a16;aspect-ratio:16/9}
   #glWrap{width:100%;height:100%}
   .hud{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:12px}
   .hud-top{display:flex;justify-content:space-between;font-family:monospace;font-size:11px;text-shadow:0 1px 4px #000}
@@ -48,8 +48,8 @@
     <div id="glWrap"></div>
     <div class="hud">
       <div class="hud-top">
-        <div><b>CAM-04 / LEVEL-03</b><br><span style="color:#94a3b8">SLG 3D SECURE SERVER HALL</span></div>
-        <div style="text-align:right"><span style="color:#ef4444">●</span> <b>REC 3D</b><br><span id="clk" style="color:#94a3b8"></span></div>
+        <div><b>CAM-04 / LEVEL-03</b><br><span style="color:#cbd5e1">SLG 3D SECURE SERVER HALL</span></div>
+        <div style="text-align:right"><span style="color:#ef4444">●</span> <b>REC 3D</b><br><span id="clk" style="color:#cbd5e1"></span></div>
       </div>
       <div class="hud-bot"><div class="action-pill" id="actBanner">🤖 3D AGENTS SCANNING LIVE MARKETS...</div></div>
     </div>
@@ -74,6 +74,7 @@
     <div style="font-weight:700;color:#38bdf8">👑 CEO SECURITY ACCESS</div>
     <div class="sub" style="margin-top:4px">Enter 6-Digit PIN Code</div>
     <input type="password" id="pinInput" maxlength="6" inputmode="numeric" placeholder="••••••">
+    <div id="pinErr" style="color:#f87171;font-size:11px;min-height:16px;margin-bottom:6px"></div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-app" style="flex:1" onclick="unlockCeo()">UNLOCK</button>
       <button class="btn btn-exit" style="flex:1" onclick="closeModal()">CANCEL</button>
@@ -85,15 +86,15 @@
 const API = "https://slg-trading-hub.onrender.com";
 let ceoPin = "", liveMarkets = [], pendingSig = null;
 
-// --- REAL 3D SCENE (Three.js) ---
+// --- REAL 3D SCENE (Three.js — Enhanced Brightness, Architecture, Big VPS & Furniture) ---
 const container = document.getElementById("glWrap");
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x030712);
-scene.fog = new THREE.FogExp2(0x030712, 0.032);
+scene.background = new THREE.Color(0x07101f);
+scene.fog = new THREE.FogExp2(0x07101f, 0.021);
 
-const camera = new THREE.PerspectiveCamera(46, 16/9, 0.1, 100);
-camera.position.set(0, 7.8, 12.2);
-camera.lookAt(0, 1.3, 0);
+const camera = new THREE.PerspectiveCamera(47, 16/9, 0.1, 100);
+camera.position.set(0, 7.6, 12.6);
+camera.lookAt(0, 1.4, 0);
 
 const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -104,63 +105,101 @@ function resize3D(){
 }
 window.addEventListener("resize", resize3D); resize3D();
 
-// Lighting
-scene.add(new THREE.AmbientLight(0x38bdf8, 0.55));
-const topLight = new THREE.DirectionalLight(0xe0f2fe, 1.2);
-topLight.position.set(4, 12, 8); scene.add(topLight);
-const coreGlow = new THREE.PointLight(0x0ea5e9, 2.5, 16);
-coreGlow.position.set(0, 2.5, 0); scene.add(coreGlow);
+// Balanced Brighter Studio + Cyber Lighting
+scene.add(new THREE.AmbientLight(0x7dd3fc, 0.92));
+const topLight = new THREE.DirectionalLight(0xf0f9ff, 1.45);
+topLight.position.set(5, 14, 9); scene.add(topLight);
+const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.6);
+fillLight.position.set(-8, 6, 4); scene.add(fillLight);
+const coreGlow = new THREE.PointLight(0x0ea5e9, 2.8, 18);
+coreGlow.position.set(0, 2.8, 0); scene.add(coreGlow);
 
-// Reflective Cyber Floor + Grid
+// Metallic Floor + Grid
 const floor = new THREE.Mesh(
-  new THREE.CircleGeometry(15, 48),
-  new THREE.MeshStandardMaterial({color:0x070d1a, metalness:0.75, roughness:0.25})
+  new THREE.CircleGeometry(16, 48),
+  new THREE.MeshStandardMaterial({color:0x0c1629, metalness:0.68, roughness:0.28})
 );
 floor.rotation.x = -Math.PI/2; scene.add(floor);
-const grid = new THREE.GridHelper(24, 24, 0x0ea5e9, 0x0f172a);
+const grid = new THREE.GridHelper(26, 26, 0x38bdf8, 0x16243d);
 grid.position.y = 0.01; scene.add(grid);
+
+// Building Structure: Curved Perimeter Wall, Pillars, Upper Balcony & Overhead Ring Light
+const wall = new THREE.Mesh(
+  new THREE.CylinderGeometry(11.5, 11.5, 7.5, 32, 1, true, Math.PI*0.65, Math.PI*0.7),
+  new THREE.MeshStandardMaterial({color:0x111c30, metalness:0.4, roughness:0.7, side:THREE.BackSide})
+);
+wall.position.y = 3.7; scene.add(wall);
+
+// Upper Mezzanine Balcony Deck + Railing
+const balc = new THREE.Mesh(
+  new THREE.TorusGeometry(10.6, 0.06, 8, 40, Math.PI*0.75),
+  new THREE.MeshStandardMaterial({color:0x64748b, metalness:0.8})
+);
+balc.rotation.x = Math.PI/2; balc.rotation.z = Math.PI*0.125; balc.position.y = 3.6; scene.add(balc);
+const balc2 = balc.clone(); balc2.position.y = 4.15; scene.add(balc2);
+
+// Structural Pillars with LED Strips
+[-7.2, -3.6, 3.6, 7.2].forEach(px=>{
+  const pil = new THREE.Mesh(new THREE.BoxGeometry(0.55, 7.2, 0.55), new THREE.MeshStandardMaterial({color:0x1e293b, metalness:0.6}));
+  pil.position.set(px, 3.6, -7.2); scene.add(pil);
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 6.4, 0.05), new THREE.MeshBasicMaterial({color:0x38bdf8}));
+  strip.position.set(0, 0, 0.29); pil.add(strip);
+});
+
+// Overhead Ceiling Light Ring
+const ceilRing = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.09, 10, 36), new THREE.MeshBasicMaterial({color:0x7dd3fc}));
+ceilRing.rotation.x = Math.PI/2; ceilRing.position.y = 6.8; scene.add(ceilRing);
 
 // Central 3D Octagonal Core Server Tower
 const coreTower = new THREE.Mesh(
   new THREE.CylinderGeometry(1.4, 1.5, 4.4, 8),
-  new THREE.MeshStandardMaterial({color:0x0f172a, metalness:0.8, roughness:0.2})
+  new THREE.MeshStandardMaterial({color:0x142138, metalness:0.8, roughness:0.22})
 );
 coreTower.position.y = 2.2; scene.add(coreTower);
 for(let r=0;r<6;r++){
-  const ring = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.46, 1.46, 0.08, 8),
-    new THREE.MeshBasicMaterial({color:0x38bdf8})
-  );
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.46, 1.46, 0.08, 8), new THREE.MeshBasicMaterial({color:0x38bdf8}));
   ring.position.y = 0.6 + r*0.65; scene.add(ring);
 }
 
-// Semi-Circular 3D Server Racks on Perimeter
-for(let i=0;i<12;i++){
-  const ang = Math.PI*0.18 + (i/11)*Math.PI*0.64;
-  if(Math.abs(ang - Math.PI/2) < 0.22) continue;
-  const rack = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 3.6, 0.7),
-    new THREE.MeshStandardMaterial({color:0x0b1324, metalness:0.7, roughness:0.3})
-  );
-  const rad = 8.6;
-  rack.position.set(Math.cos(ang)*rad, 1.8, -Math.sin(ang)*rad);
-  rack.lookAt(0, 1.8, 0); scene.add(rack);
+// 2 BIG VPS MAINFRAME MACHINES (Left & Right Side Walls!)
+function createBigVPS(x, z, rotY, labelText){
+  const grp = new THREE.Group();
+  grp.position.set(x, 0, z); grp.rotation.y = rotY;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 4.2, 1.5), new THREE.MeshStandardMaterial({color:0x152238, metalness:0.75, roughness:0.25}));
+  body.position.y = 2.1; grp.add(body);
+  // Glass Front Door + Glowing Blades
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.85, 3.4, 0.06), new THREE.MeshStandardMaterial({color:0x0ea5e9, transparent:true, opacity:0.22, metalness:0.9}));
+  glass.position.set(0, 2.0, 0.76); grp.add(glass);
+  for(let b=0;b<7;b++){
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 0.08), new THREE.MeshBasicMaterial({color: b%2===0?0x38bdf8:0x10b981}));
+    blade.position.set(0, 0.75 + b*0.42, 0.74); grp.add(blade);
+  }
+  const tag = makeLabel(labelText, "#38bdf8");
+  tag.position.set(0, 4.65, 0); tag.scale.set(2.0, 0.5, 1); grp.add(tag);
+  scene.add(grp);
+}
+createBigVPS(-7.4, -2.5, 0.75, "VPS-01 RENDER");
+createBigVPS( 7.4, -2.5,-0.75, "VPS-02 CLOUD");
+
+// Standard Perimeter Server Racks
+for(let i=0;i<8;i++){
+  const ang = Math.PI*0.24 + (i/7)*Math.PI*0.52;
+  if(Math.abs(ang - Math.PI/2) < 0.24) continue;
+  const rack = new THREE.Mesh(new THREE.BoxGeometry(1.05, 3.3, 0.65), new THREE.MeshStandardMaterial({color:0x111c30, metalness:0.7, roughness:0.3}));
+  const rad = 8.4;
+  rack.position.set(Math.cos(ang)*rad, 1.65, -Math.sin(ang)*rad);
+  rack.lookAt(0, 1.65, 0); scene.add(rack);
   const led = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 0.05), new THREE.MeshBasicMaterial({color:0x22d3ee}));
-  led.position.set(0, 0.6, 0.36); rack.add(led);
+  led.position.set(0, 0.6, 0.34); rack.add(led);
 }
 
-// Giant 3D Wall LED Trading Screen (Dynamic CanvasTexture)
+// Giant 3D Wall LED Trading Screen
 const chartCanvas = document.createElement("canvas");
 chartCanvas.width = 512; chartCanvas.height = 256;
 const cctx = chartCanvas.getContext("2d");
 const chartTex = new THREE.CanvasTexture(chartCanvas);
-const ledWall = new THREE.Mesh(
-  new THREE.BoxGeometry(7.2, 3.0, 0.2),
-  new THREE.MeshBasicMaterial({map: chartTex})
-);
-ledWall.position.set(2.2, 4.5, -5.8);
-ledWall.rotation.y = -0.22;
-scene.add(ledWall);
+const ledWall = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.0, 0.2), new THREE.MeshBasicMaterial({map: chartTex}));
+ledWall.position.set(2.0, 4.7, -6.1); ledWall.rotation.y = -0.2; scene.add(ledWall);
 
 let candles = [];
 for(let i=0;i<20;i++){
@@ -173,9 +212,7 @@ function updateLEDTexture(){
   cctx.fillStyle = "#38bdf8"; cctx.font = "bold 20px monospace";
   const lead = liveMarkets[0] ? `${liveMarkets[0].symbol}: ${liveMarkets[0].price} (${liveMarkets[0].direction})` : "XAUUSD LIVE 3D FEED";
   cctx.fillText(lead, 20, 34);
-  if(pendingSig){
-    cctx.fillStyle = "#fbbf24"; cctx.fillText(`🚨 #${pendingSig.id} ${pendingSig.symbol} ${pendingSig.direction}`, 20, 62);
-  }
+  if(pendingSig){ cctx.fillStyle = "#fbbf24"; cctx.fillText(`🚨 #${pendingSig.id} ${pendingSig.symbol} ${pendingSig.direction}`, 20, 62); }
   const minP = Math.min(...candles.map(c=>c.l)), maxP = Math.max(...candles.map(c=>c.h))||minP+1;
   const mapY = v => 232 - ((v-minP)/(maxP-minP+0.001))*145;
   candles.forEach((c, idx)=>{
@@ -187,11 +224,10 @@ function updateLEDTexture(){
   chartTex.needsUpdate = true;
 }
 
-// Helper: 3D Floating Name Badge Sprite
 function makeLabel(text, hexCol){
   const lc = document.createElement("canvas"); lc.width = 256; lc.height = 64;
   const lx = lc.getContext("2d");
-  lx.fillStyle = "rgba(2,6,23,0.9)"; lx.fillRect(10,10,236,44);
+  lx.fillStyle = "rgba(2,6,23,0.92)"; lx.fillRect(10,10,236,44);
   lx.strokeStyle = hexCol; lx.lineWidth = 4; lx.strokeRect(10,10,236,44);
   lx.fillStyle = hexCol; lx.font = "bold 26px monospace"; lx.textAlign = "center";
   lx.fillText(text, 128, 41);
@@ -200,59 +236,69 @@ function makeLabel(text, hexCol){
   return sp;
 }
 
-// Build 6 Articulated 3D Humanoid Robot Agents + Desks
 function createRobotAgent(id, label, x, z, hexCol, numCol){
-  // Workstation Desk + Monitor
-  const desk = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 0.9), new THREE.MeshStandardMaterial({color:0x1e293b, metalness:0.6}));
-  desk.position.set(x, 0.78, z); desk.lookAt(0, 0.78, 0); scene.add(desk);
-  const mon = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.65, 0.06), new THREE.MeshBasicMaterial({color:numCol}));
-  mon.position.set(0, 0.42, 0.28); desk.add(mon);
+  // Realistic Curved Multi-Part Workstation Desk + Pedestal + Triple Monitors + Keyboard
+  const deskGrp = new THREE.Group();
+  deskGrp.position.set(x, 0, z); deskGrp.lookAt(0, 0, 0);
+  const deskMat = new THREE.MeshStandardMaterial({color:0x1e293b, metalness:0.55, roughness:0.35});
+  const top = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 1.0), deskMat);
+  top.position.y = 0.78; deskGrp.add(top);
+  const pedL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.76, 0.85), new THREE.MeshStandardMaterial({color:0x0f172a}));
+  pedL.position.set(-0.85, 0.38, 0); deskGrp.add(pedL);
+  const pedR = pedL.clone(); pedR.position.x = 0.85; deskGrp.add(pedR);
+  // Triple Monitors
+  [-0.68, 0, 0.68].forEach((mx, i)=>{
+    const mon = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.44, 0.05), new THREE.MeshBasicMaterial({color:numCol}));
+    mon.position.set(mx, 1.08, 0.28 - Math.abs(mx)*0.12);
+    mon.rotation.y = mx * -0.35;
+    deskGrp.add(mon);
+  });
+  const kb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.03, 0.2), new THREE.MeshBasicMaterial({color:0x38bdf8}));
+  kb.position.set(0, 0.83, -0.15); deskGrp.add(kb);
+  scene.add(deskGrp);
 
-  // Articulated 3D Robot Group
-  const root = new THREE.Group();
-  const seatOffset = new THREE.Vector3(0, 0, -0.85).applyAxisAngle(new THREE.Vector3(0,1,0), Math.atan2(-x, -z));
+  // Ergonomic Office Swivel Chair
+  const seatOffset = new THREE.Vector3(0, 0, -0.92).applyAxisAngle(new THREE.Vector3(0,1,0), Math.atan2(-x, -z));
   const home = new THREE.Vector3(x + seatOffset.x, 0, z + seatOffset.z);
-  root.position.copy(home);
-  root.lookAt(x, 0, z);
+  const chair = new THREE.Group();
+  chair.position.copy(home); chair.lookAt(x, 0, z);
+  const chMat = new THREE.MeshStandardMaterial({color:0x1e293b, roughness:0.5});
+  const chBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.08, 5), chMat); chBase.position.y = 0.05; chair.add(chBase);
+  const chStem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 8), chMat); chStem.position.y = 0.28; chair.add(chStem);
+  const chSeat = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.08, 0.52), chMat); chSeat.position.y = 0.52; chair.add(chSeat);
+  const chBack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.65, 0.08), chMat); chBack.position.set(0, 0.86, -0.24); chair.add(chBack);
+  scene.add(chair);
 
-  const chrome = new THREE.MeshStandardMaterial({color:0xcbd5e1, metalness:0.85, roughness:0.25});
+  // Articulated 3D Robot
+  const root = new THREE.Group();
+  root.position.copy(home); root.lookAt(x, 0, z);
+  const chrome = new THREE.MeshStandardMaterial({color:0xdce4ef, metalness:0.85, roughness:0.22});
   const darkMat = new THREE.MeshStandardMaterial({color:0x1e293b, metalness:0.6, roughness:0.4});
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.32), chrome);
-  torso.position.y = 1.15; root.add(torso);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), chrome);
-  head.position.y = 1.72; root.add(head);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.32), chrome); torso.position.y = 1.15; root.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), chrome); head.position.y = 1.72; root.add(head);
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.2), new THREE.MeshBasicMaterial({color:numCol}));
   visor.position.set(0, 1.73, 0.12); root.add(visor);
 
-  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.14), darkMat);
-  armL.position.set(-0.36, 1.15, 0.15); armL.rotation.x = -0.6; root.add(armL);
-  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.14), darkMat);
-  armR.position.set(0.36, 1.15, 0.15); armR.rotation.x = -0.6; root.add(armR);
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.14), darkMat); armL.position.set(-0.36, 1.15, 0.15); root.add(armL);
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.14), darkMat); armR.position.set(0.36, 1.15, 0.15); root.add(armR);
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 0.16), darkMat); legL.position.set(-0.15, 0.42, 0); root.add(legL);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 0.16), darkMat); legR.position.set(0.15, 0.42, 0); root.add(legR);
 
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 0.16), darkMat);
-  legL.position.set(-0.15, 0.42, 0); root.add(legL);
-  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 0.16), darkMat);
-  legR.position.set(0.15, 0.42, 0); root.add(legR);
-
-  // Glowing Holographic Setup Cube (visible during Hand-to-Hand!)
-  const cube = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 0.25), new THREE.MeshBasicMaterial({color:0xfacc15, wireframe:false}));
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.26), new THREE.MeshBasicMaterial({color:0xfacc15}));
   cube.position.set(0, 1.25, 0.55); cube.visible = false; root.add(cube);
 
-  // Name Tag on Back / Above Head
   const tag = makeLabel(label, hexCol);
   tag.position.set(0, 2.25, 0); root.add(tag);
-
   scene.add(root);
   return {id, label, root, home, deskPos:new THREE.Vector3(x,0,z), armL, armR, legL, legR, head, cube, state:"SIT"};
 }
 
 const agents = [
-  createRobotAgent("BINANCE", "BINANCE",  -4.2, -1.8, "#facc15", 0xfacc15),
-  createRobotAgent("YAHOO",   "YAHOO/FX",  4.2, -1.8, "#38bdf8", 0x38bdf8),
-  createRobotAgent("SCANNER", "SCANNER",  -5.0,  1.5, "#0ea5e9", 0x0ea5e9),
-  createRobotAgent("BOT",     "BOT",       5.0,  1.5, "#a855f7", 0xa855f7),
+  createRobotAgent("BINANCE", "BINANCE",  -4.2, -1.9, "#facc15", 0xfacc15),
+  createRobotAgent("YAHOO",   "YAHOO/FX",  4.2, -1.9, "#38bdf8", 0x38bdf8),
+  createRobotAgent("SCANNER", "SCANNER",  -5.0,  1.4, "#0ea5e9", 0x0ea5e9),
+  createRobotAgent("BOT",     "BOT",       5.0,  1.4, "#a855f7", 0xa855f7),
   createRobotAgent("GROQ",    "GROQ AI",  -2.5,  3.8, "#c084fc", 0xc084fc),
   createRobotAgent("CTRADER", "cTRADER",   2.5,  3.8, "#10b981", 0x10b981)
 ];
@@ -264,7 +310,7 @@ const steps = [
   {from:"GROQ",    to:"BOT",     msg:"AI VALIDATED 94%"},
   {from:"BOT",     to:"CTRADER", msg:"CEO APPROVED ORDER"}
 ];
-let stepIdx = 0, transfer = {active:false, phase:"IDLE", timer:0, from:null, to:null, msg:""}, idleTicks = 0;
+let stepIdx = 0, transfer = {active:false, phase:"IDLE", timer:0, from:null, to:null, msg:""}, idleTicks = 0, t = 0;
 
 function startTransfer(fromId, toId, msg){
   const f = agents.find(a=>a.id===fromId), r = agents.find(a=>a.id===toId);
@@ -274,7 +320,6 @@ function startTransfer(fromId, toId, msg){
   document.getElementById("actBanner").textContent = `🚶 ${f.label} STANDING UP → ${r.label} (${msg})`;
 }
 
-let t = 0;
 function animate3D(){
   requestAnimationFrame(animate3D);
   t += 0.04;
@@ -283,12 +328,8 @@ function animate3D(){
     candles.shift(); candles.push({o, c, h:Math.max(o,c)+3, l:Math.min(o,c)-3});
     updateLEDTexture();
   }
+  camera.position.x = Math.sin(t*0.18) * 1.1; camera.lookAt(0, 1.4, 0);
 
-  // Subtle CCTV Camera Pan
-  camera.position.x = Math.sin(t*0.18) * 1.1;
-  camera.lookAt(0, 1.3, 0);
-
-  // Transfer Choreography
   if(!transfer.active){
     idleTicks++;
     if(idleTicks > 100){ idleTicks = 0; const st = steps[stepIdx++ % steps.length]; startTransfer(st.from, st.to, st.msg); }
@@ -296,13 +337,11 @@ function animate3D(){
     const f = transfer.from, r = transfer.to;
     transfer.timer++;
     if(transfer.phase==="STAND"){
-      f.state = "STAND";
-      if(transfer.timer > 18){ transfer.phase = "WALK_TO"; transfer.timer = 0; }
+      f.state = "STAND"; if(transfer.timer > 18){ transfer.phase = "WALK_TO"; transfer.timer = 0; }
     } else if(transfer.phase==="WALK_TO"){
       f.state = "WALK";
       const target = r.home.clone().lerp(f.home, 0.22);
-      f.root.position.lerp(target, 0.06);
-      f.root.lookAt(r.home.x, 0, r.home.z);
+      f.root.position.lerp(target, 0.06); f.root.lookAt(r.home.x, 0, r.home.z);
       if(f.root.position.distanceTo(target) < 0.35){ transfer.phase = "HANDOVER"; transfer.timer = 0; }
     } else if(transfer.phase==="HANDOVER"){
       f.state = "HANDOVER"; r.state = "RECEIVE";
@@ -311,9 +350,7 @@ function animate3D(){
       if(transfer.timer === 28){ f.cube.visible = false; r.cube.visible = true; }
       if(transfer.timer > 55){ transfer.phase = "WALK_BACK"; transfer.timer = 0; r.state = "SIT"; r.cube.visible = false; r.root.lookAt(r.deskPos.x, 0, r.deskPos.z); }
     } else if(transfer.phase==="WALK_BACK"){
-      f.state = "WALK";
-      f.root.position.lerp(f.home, 0.07);
-      f.root.lookAt(f.home.x, 0, f.home.z);
+      f.state = "WALK"; f.root.position.lerp(f.home, 0.07); f.root.lookAt(f.home.x, 0, f.home.z);
       if(f.root.position.distanceTo(f.home) < 0.15){
         f.root.position.copy(f.home); f.root.lookAt(f.deskPos.x, 0, f.deskPos.z);
         f.state = "SIT"; transfer.active = false; transfer.phase = "IDLE";
@@ -322,36 +359,27 @@ function animate3D(){
     }
   }
 
-  // Animate 3D Robot Limbs
   agents.forEach((a, idx)=>{
     if(a.state==="SIT"){
       a.root.position.y = -0.18;
-      a.armL.rotation.x = -0.7 + Math.sin(t*12+idx)*0.15;
-      a.armR.rotation.x = -0.7 - Math.sin(t*12+idx)*0.15;
-      a.legL.rotation.x = -0.9; a.legR.rotation.x = -0.9;
-      a.head.rotation.y = Math.sin(t*1.8+idx)*0.25;
+      a.armL.rotation.x = -0.7 + Math.sin(t*12+idx)*0.15; a.armR.rotation.x = -0.7 - Math.sin(t*12+idx)*0.15;
+      a.legL.rotation.x = -0.9; a.legR.rotation.x = -0.9; a.head.rotation.y = Math.sin(t*1.8+idx)*0.25;
     } else if(a.state==="WALK"){
       a.root.position.y = Math.abs(Math.sin(t*10))*0.08;
-      a.legL.rotation.x = Math.sin(t*10)*0.55;
-      a.legR.rotation.x = -Math.sin(t*10)*0.55;
-      a.armL.rotation.x = -Math.sin(t*10)*0.4;
-      a.armR.rotation.x = Math.sin(t*10)*0.4;
+      a.legL.rotation.x = Math.sin(t*10)*0.55; a.legR.rotation.x = -Math.sin(t*10)*0.55;
+      a.armL.rotation.x = -Math.sin(t*10)*0.4; a.armR.rotation.x = Math.sin(t*10)*0.4;
     } else if(a.state==="HANDOVER" || a.state==="RECEIVE"){
-      a.root.position.y = 0;
-      a.legL.rotation.x = 0; a.legR.rotation.x = 0;
-      a.armL.rotation.x = -1.35; a.armR.rotation.x = -1.35;
-    } else {
       a.root.position.y = 0; a.legL.rotation.x = 0; a.legR.rotation.x = 0;
-    }
+      a.armL.rotation.x = -1.35; a.armR.rotation.x = -1.35;
+    } else { a.root.position.y = 0; a.legL.rotation.x = 0; a.legR.rotation.x = 0; }
   });
 
   document.getElementById("clk").textContent = new Date().toISOString().replace("T"," ").slice(0,19);
   renderer.render(scene, camera);
 }
-updateLEDTexture();
-animate3D();
+updateLEDTexture(); animate3D();
 
-// --- LIVE BACKEND API + CEO PIN ---
+// --- LIVE BACKEND API + REAL CEO PIN VERIFICATION ---
 function loadAll(){
   fetch(API+"/api/markets").then(r=>r.json()).then(d=>{
     liveMarkets = d.markets || [];
@@ -373,17 +401,25 @@ loadAll(); setInterval(loadAll, 6000);
 
 function toggleLock(){
   if(ceoPin) lockCeo();
-  else { document.getElementById("pinInput").value=""; document.getElementById("pinModal").classList.add("open"); }
+  else { document.getElementById("pinInput").value=""; document.getElementById("pinErr").textContent=""; document.getElementById("pinModal").classList.add("open"); }
 }
 function closeModal(){ document.getElementById("pinModal").classList.remove("open"); }
 function unlockCeo(){
   const val = document.getElementById("pinInput").value.trim();
-  if(val.length !== 6){ alert("Enter 6-digit PIN"); return; }
-  ceoPin = val; closeModal();
-  document.getElementById("ceoPanel").classList.add("open");
-  document.getElementById("out").classList.add("show");
-  document.getElementById("lockBtn").classList.add("unlocked");
-  document.getElementById("lockBtn").textContent = "🔓 CEO ACTIVE";
+  const errEl = document.getElementById("pinErr");
+  if(val.length !== 6){ errEl.textContent = "Please enter 6-digit PIN"; return; }
+  errEl.textContent = "Verifying PIN...";
+  fetch(API+"/api/verify-pin", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({pin: val})
+  }).then(r=>r.json()).then(d=>{
+    if(!d.ok){ errEl.textContent = "❌ Wrong PIN! Try again."; return; }
+    ceoPin = val; closeModal();
+    document.getElementById("ceoPanel").classList.add("open");
+    document.getElementById("out").classList.add("show");
+    document.getElementById("lockBtn").classList.add("unlocked");
+    document.getElementById("lockBtn").textContent = "🔓 CEO ACTIVE";
+  }).catch(()=>{ errEl.textContent = "Server error, try again"; });
 }
 function lockCeo(){
   ceoPin = "";
@@ -401,7 +437,6 @@ function sendCeoAction(action){
     method:"POST", headers:{"Content-Type":"application/json"},
     body: JSON.stringify({signal_id: pendingSig.id, action, pin: ceoPin})
   }).then(r=>r.json()).then(d=>{
-    if(d.error && d.error.includes("PIN")){ alert("Wrong 6-digit PIN!"); lockCeo(); return; }
     out.textContent = JSON.stringify(d, null, 2); loadAll();
   }).catch(e=>{ out.textContent = "Error: "+e; });
 }
