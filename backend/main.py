@@ -7,33 +7,49 @@ from starlette.middleware.cors import CORSMiddleware
 
 def env(k, d=""): return os.environ.get(k, d).strip()
 
+def get_active_model(key):
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/models",
+        headers={"Authorization": f"Bearer {key}", "User-Agent": "SLG-AI/1.0"}
+    )
+    with urllib.request.urlopen(req, timeout=10) as r:
+        models = [m["id"] for m in json.loads(r.read().decode()).get("data", [])]
+    skip = ("whisper", "tts", "guard", "orpheus")
+    chats = [m for m in models if not any(s in m.lower() for s in skip)]
+    for pref in ("llama", "qwen", "gpt", "deepseek", "gemma", "mixtral"):
+        for m in chats:
+            if pref in m.lower():
+                return m
+    return chats[0] if chats else env("GROQ_MODEL", "llama-3.3-70b-versatile")
+
 def call_groq():
     key = env("GROQ_API_KEY", "demo")
     if not key or key == "demo":
         return {"ok": False, "error": "GROQ_API_KEY is still demo"}
-    body = json.dumps({
-        "model": env("GROQ_MODEL", "llama-3.3-70b-versatile"),
-        "messages": [{"role": "user", "content": "Give a brief 2-line SMC/ICT market outlook for XAUUSD & EURUSD today."}],
-        "max_tokens": 120
-    }).encode()
-    req = urllib.request.Request(
-        "https://api.groq.com/openai/v1/chat/completions", data=body,
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "SLG-AI/1.0"}
-    )
     try:
+        model = get_active_model(key)
+        body = json.dumps({
+            "model": model,
+            "messages": [{"role": "user", "content": "Give a brief 2-line SMC/ICT market outlook for XAUUSD & EURUSD today."}],
+            "max_tokens": 120
+        }).encode()
+        req = urllib.request.Request(
+            "https://api.groq.com/openai/v1/chat/completions", data=body,
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "SLG-AI/1.0"}
+        )
         with urllib.request.urlopen(req, timeout=15) as r:
             data = json.loads(r.read().decode())
-            return {"ok": True, "reply": data["choices"][0]["message"]["content"]}
+            return {"ok": True, "model": model, "reply": data["choices"][0]["message"]["content"]}
     except urllib.error.HTTPError as e:
         return {"ok": False, "error": f"HTTP {e.code}: {e.read().decode()[:200]}"}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
-def send_telegram(text):
-    tok, cid = env("TELEGRAM_BOT_TOKEN", "demo"), env("TELEGRAM_AUTHORIZED_CHAT_ID", "0")
-    if not tok or tok == "demo" or not cid or cid == "0":
+def send_tg(chat_id, text):
+    tok = env("TELEGRAM_BOT_TOKEN", "demo")
+    if not tok or tok == "demo" or not chat_id or str(chat_id) == "0":
         return {"sent": False, "reason": "Telegram token or chat_id not set"}
-    body = json.dumps({"chat_id": cid, "text": f"🤖 SLG AI Analyst:\n{text}"}).encode()
+    body = json.dumps({"chat_id": chat_id, "text": text}).encode()
     req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", data=body, headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
@@ -66,11 +82,30 @@ pre{{background:#020617;padding:12px;border-radius:8px;overflow:auto;color:#38bd
 </div></body></html>"""
     return HTMLResponse(html)
 
-async def health(request): return JSONResponse({"status": "ok", "app": env("APP_NAME", "SLG AI Analyst V1.0")})
+async def health(request): return JSONResponse({"status": "ok"})
 
 async def analyze(request):
     ai = await asyncio.to_thread(call_groq)
-    tg = await asyncio.to_thread(send_telegram, ai.get("reply", ai.get("error", ""))) if ai.get("ok") else {"sent": False, "reason": "AI failed"}
+    cid = env("TELEGRAM_AUTHORIZED_CHAT_ID", "0")
+    tg = await asyncio.to_thread(send_tg, cid, f"🤖 SLG AI ({ai.get('model','')}):\n{ai.get('reply', ai.get('error', ''))}") if ai.get("ok") else {"sent": False}
     return JSONResponse({"groq_ai": ai, "telegram": tg})
 
-app = Starlette(routes=[Route("/", home), Route("/health", health), Route("/api/analyze", analyze)], middleware=[Middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],)])
+async def tg_webhook(request):
+    try:
+        data = await request.json()
+        msg = data.get("message") or {}
+        cid = (msg.get("chat") or {}).get("id")
+        txt = (msg.get("text") or "").strip()
+        if cid and txt.startswith("/start"):
+            await asyncio.to_thread(send_tg, cid, f"✅ SLG AI Analyst V1.0 Connected!\nYour Chat ID: {cid}\nSend /analyze for live AI outlook.")
+        elif cid and txt.startswith("/analyze"):
+            ai = await asyncio.to_thread(call_groq)
+            await asyncio.to_thread(send_tg, cid, f"🤖 SLG AI:\n{ai.get('reply', ai.get('error', ''))}")
+    except Exception:
+        pass
+    return JSONResponse({"ok": True})
+
+app = Starlette(
+    routes=[Route("/", home), Route("/health", health), Route("/api/analyze", analyze), Route("/telegram/webhook", tg_webhook, methods=["POST"])],
+    middleware=[Middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])]
+)
