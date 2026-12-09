@@ -2,18 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SLG AI Command Center — Server Hall Live</title>
+<title>SLG AI Server Hall — CAM-04 Live</title>
 <style>
   *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#04070f;color:#e2e8f0;padding:10px}
-  .wrap{max-width:980px;margin:0 auto;background:#0b1120;border:1px solid #1e293b;border-radius:16px;padding:14px;box-shadow:0 0 40px rgba(14,165,233,.14)}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#070d1a;color:#e2e8f0;padding:10px}
+  .wrap{max-width:980px;margin:0 auto;background:#0f172a;border:1px solid #334155;border-radius:16px;padding:14px;box-shadow:0 0 40px rgba(56,189,248,.16)}
   .top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
-  h1{color:#38bdf8;margin:0;font-size:18px} .sub{color:#94a3b8;font-size:11px}
-  .led-frame{position:relative;border:3px solid #1e293b;border-radius:14px;overflow:hidden;background:#020617}
-  .bg-img{display:block;width:100%;height:auto}
-  canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  h1{color:#38bdf8;margin:0;font-size:18px;letter-spacing:.5px} .sub{color:#cbd5e1;font-size:11px}
+  .led-frame{border:3px solid #334155;border-radius:14px;overflow:hidden;background:#0b1528;box-shadow:0 0 28px rgba(56,189,248,.22)}
+  canvas{display:block;width:100%;height:auto}
   .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
-  button{border:none;padding:11px 10px;border-radius:9px;cursor:pointer;font-weight:700;font-size:13px;color:#fff}
+  button{border:none;padding:11px 10px;border-radius:9px;cursor:pointer;font-weight:700;font-size:13px;color:#fff;transition:.15s}
+  button:active{transform:scale(.97)}
   .btn-play{background:#6366f1} .btn-scan{background:#0284c7} .btn-app{background:#059669} .btn-rej{background:#dc2626} .btn-exit{background:#475569}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-top:10px}
   .box{background:#111827;border:1px solid #1f2937;padding:10px;border-radius:10px}
@@ -25,14 +25,13 @@
 <div class="wrap">
   <div class="top">
     <div>
-      <h1>SLG AI COMMAND CENTER — CAM-04</h1>
+      <h1>SLG SECURE SERVER HALL — CAM-04</h1>
       <div class="sub" id="sysStatus">🟢 Connecting to Live Engine...</div>
     </div>
   </div>
 
   <div class="led-frame">
-    <img class="bg-img" src="/server_hall.jpg" alt="SLG Server Hall">
-    <canvas id="hud" width="1344" height="756"></canvas>
+    <canvas id="cctv" width="960" height="540"></canvas>
   </div>
 
   <div class="controls">
@@ -44,119 +43,272 @@
   </div>
 
   <div class="grid" id="mkt">Loading live markets...</div>
-  <pre id="out">System ready. Watch the Server Hall CCTV Panel above.</pre>
+  <pre id="out">System ready. Watch the Bright Server Hall CCTV Panel above.</pre>
 </div>
 
 <script>
 const API = "https://slg-trading-hub.onrender.com";
-const canvas = document.getElementById("hud");
+const canvas = document.getElementById("cctv");
 const ctx = canvas.getContext("2d");
 
-let liveMarkets = [];
-let state = { stage: 0, autoPlay: true, timer: 0, banner: "ALL AGENTS SCANNING LIVE MARKETS..." };
+let liveMarkets = [], pendingSig = null, candles = [];
+for(let i=0;i<26;i++){
+  const base = 3800 + Math.sin(i*0.35)*14 + i*0.3;
+  const o = base + (Math.random()-0.5)*5, c = o + (Math.random()-0.46)*8;
+  candles.push({o, c, h:Math.max(o,c)+Math.random()*4, l:Math.min(o,c)-Math.random()*4, v:10+Math.random()*22});
+}
 
-function loadMarkets(){
+const agents = [
+  {id:"BINANCE", label:"BINANCE",  homeX:245, homeY:270, x:245, y:270, col:"#facc15", scale:0.75, state:"SIT", holding:false},
+  {id:"YAHOO",   label:"YAHOO/FX", homeX:715, homeY:270, x:715, y:270, col:"#38bdf8", scale:0.75, state:"SIT", holding:false},
+  {id:"SCANNER", label:"SCANNER",  homeX:170, homeY:360, x:170, y:360, col:"#0ea5e9", scale:0.90, state:"SIT", holding:false},
+  {id:"BOT",     label:"BOT",      homeX:790, homeY:360, x:790, y:360, col:"#a855f7", scale:0.90, state:"SIT", holding:false},
+  {id:"GROQ",    label:"GROQ AI",  homeX:345, homeY:435, x:345, y:435, col:"#c084fc", scale:1.05, state:"SIT", holding:false},
+  {id:"CTRADER", label:"cTRADER",  homeX:615, homeY:435, x:615, y:435, col:"#10b981", scale:1.05, state:"SIT", holding:false}
+];
+
+const steps = [
+  {from:"BINANCE", to:"SCANNER",  msg:"CRYPTO OHLC FEED"},
+  {from:"YAHOO",   to:"SCANNER",  msg:"GOLD/FX CANDLES"},
+  {from:"SCANNER", to:"GROQ",     msg:"A+ SWEEP SETUP"},
+  {from:"GROQ",    to:"BOT",      msg:"AI VALIDATED 94%"},
+  {from:"BOT",     to:"CTRADER",  msg:"CEO APPROVED ORDER"}
+];
+let stepIdx = 0, transfer = {active:false, phase:"IDLE", timer:0, from:null, to:null, msg:""}, t = 0, idleTicks = 0, autoPlay = true;
+
+function startTransfer(fromId, toId, msg){
+  const f = agents.find(a=>a.id===fromId), r = agents.find(a=>a.id===toId);
+  if(!f || !r) return;
+  transfer = {active:true, phase:"STAND", timer:0, from:f, to:r, msg};
+  f.holding = true;
+}
+
+function loadAll(){
   fetch(API+"/api/markets").then(r=>r.json()).then(d=>{
     liveMarkets = d.markets || [];
     document.getElementById("sysStatus").textContent = "🟢 ONLINE 24/7 • REAL-TIME ENGINE";
     document.getElementById("mkt").innerHTML = liveMarkets.map(m=>
       `<div class="box"><div class="lbl">${m.symbol} (${m.direction||'-'})</div><div class="val">${m.price||'N/A'}</div></div>`
     ).join('');
-  }).catch(()=>{ document.getElementById("sysStatus").textContent = "🟡 RECONNECTING"; });
-}
-loadMarkets(); setInterval(loadMarkets, 15000);
+  }).catch(()=>{ document.getElementById("sysStatus").textContent = "🟡 SYNCING..."; });
 
-function playRoleplay(){ state.autoPlay=true; state.stage=0; state.timer=0; out.textContent="▶ Playing Server Hall Roleplay..."; }
+  fetch(API+"/api/signals").then(r=>r.json()).then(d=>{
+    pendingSig = (d.signals || []).find(x => x.status === "PENDING_APPROVAL") || null;
+  }).catch(()=>{});
+}
+loadAll(); setInterval(loadAll, 8000);
+
+function playRoleplay(){ autoPlay=true; idleTicks=105; out.textContent="▶ Playing Bright Server Hall Roleplay..."; }
 function ceoAction(act){
-  state.autoPlay=false;
-  state.stage = act==="APPROVED" ? 4 : (act==="REJECTED" ? 5 : 6);
-  state.banner = act==="APPROVED" ? "CEO APPROVED → EXECUTING ON cTRADER!" : (act==="REJECTED" ? "CEO REJECTED SIGNAL — CANCELLED" : "CEO EXITED — AUTO-PILOT ACTIVE");
-  out.textContent = "CEO Action: " + act;
+  autoPlay = false;
+  if(act==="APPROVED") startTransfer("BOT", "CTRADER", "CEO APPROVED ORDER");
+  out.textContent = "CEO Command Triggered: " + act;
 }
 function liveScan(){
-  state.autoPlay=false; state.stage=2; state.banner="GROQ AI VALIDATING LIVE CANDLES...";
-  out.textContent="Calling Render -> Live Markets -> Groq AI -> Telegram...";
+  out.textContent = "Running Live Market Scan + Groq AI + Telegram...";
+  startTransfer("SCANNER", "GROQ", "LIVE SCAN -> AI");
   fetch(API+"/api/analyze").then(r=>r.json()).then(d=>{
-    out.textContent=JSON.stringify(d,null,2);
-    state.stage=3;
-    const sym=d.best_setup?d.best_setup.symbol:"XAUUSD", dir=d.best_setup?d.best_setup.direction:"BUY";
-    state.banner=`SIGNAL #${d.signal_id||''}: ${sym} ${dir} SENT TO TELEGRAM`;
-  }).catch(e=>{ out.textContent="Error: "+e; });
+    out.textContent = JSON.stringify(d, null, 2);
+    startTransfer("GROQ", "BOT", "DISPATCH TO TG"); loadAll();
+  }).catch(e=>{ out.textContent = "Error: "+e; });
 }
 
-let t = 0;
-function drawTag(x, y, text, sub, col, active){
-  ctx.save();
-  ctx.font = "bold 17px monospace";
-  const tw = ctx.measureText(text).width + 24;
-  ctx.fillStyle = active ? "rgba(15,23,42,0.95)" : "rgba(10,18,34,0.82)";
-  ctx.fillRect(x - tw/2, y - 22, tw, 30);
-  ctx.strokeStyle = active ? "#fff" : col; ctx.lineWidth = active ? 3 : 2;
-  ctx.strokeRect(x - tw/2, y - 22, tw, 30);
-  ctx.fillStyle = col; ctx.textAlign = "center";
-  ctx.fillText(text, x, y - 1);
-  ctx.fillStyle = "#e2e8f0"; ctx.font = "12px system-ui";
-  ctx.fillText(sub, x, y + 24);
+function updateTransfer(){
+  if(!transfer.active){
+    if(autoPlay){
+      idleTicks++;
+      if(idleTicks > 100){ idleTicks = 0; const st = steps[stepIdx++ % steps.length]; startTransfer(st.from, st.to, st.msg); }
+    }
+    return;
+  }
+  const f = transfer.from, r = transfer.to;
+  transfer.timer++;
+  if(transfer.phase === "STAND"){
+    f.state = "STAND";
+    if(transfer.timer > 18){ transfer.phase = "WALK_TO"; transfer.timer = 0; }
+  } else if(transfer.phase === "WALK_TO"){
+    f.state = "WALK";
+    const tx = r.homeX + (f.homeX < r.homeX ? -48 : 48), ty = r.homeY - 4;
+    f.x += (tx - f.x) * 0.065; f.y += (ty - f.y) * 0.065;
+    if(Math.hypot(tx - f.x, ty - f.y) < 6){ transfer.phase = "HANDOVER"; transfer.timer = 0; }
+  } else if(transfer.phase === "HANDOVER"){
+    f.state = "HANDOVER"; r.state = "RECEIVE";
+    if(transfer.timer === 28){ f.holding = false; r.holding = true; }
+    if(transfer.timer > 58){ transfer.phase = "WALK_BACK"; transfer.timer = 0; r.state = "SIT"; r.holding = false; }
+  } else if(transfer.phase === "WALK_BACK"){
+    f.state = "WALK";
+    f.x += (f.homeX - f.x) * 0.07; f.y += (f.homeY - f.y) * 0.07;
+    if(Math.hypot(f.homeX - f.x, f.homeY - f.y) < 4){ f.x=f.homeX; f.y=f.homeY; f.state="SIT"; transfer.active=false; transfer.phase="IDLE"; }
+  }
+}
+
+function draw3DCentralCore(){
+  agents.forEach(a=>{
+    ctx.strokeStyle = "rgba(56,189,248,0.35)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(480, 305); ctx.quadraticCurveTo(480, a.homeY, a.homeX, a.homeY); ctx.stroke();
+  });
+  const cx = 480, topY = 128, h = 185;
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  ctx.beginPath(); ctx.ellipse(cx, topY+h+6, 74, 18, 0, 0, Math.PI*2); ctx.fill();
+  const faces = [
+    {x1:cx-60, x2:cx-24, col1:"#1e293b", col2:"#334155"},
+    {x1:cx-24, x2:cx+24, col1:"#334155", col2:"#1e293b"},
+    {x1:cx+24, x2:cx+60, col1:"#162238", col2:"#0f172a"}
+  ];
+  faces.forEach((f, idx)=>{
+    const g = ctx.createLinearGradient(f.x1, topY, f.x2, topY+h);
+    g.addColorStop(0, f.col1); g.addColorStop(1, f.col2);
+    ctx.fillStyle = g; ctx.fillRect(f.x1, topY, f.x2-f.x1, h);
+    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.4; ctx.strokeRect(f.x1, topY, f.x2-f.x1, h);
+    for(let row=0;row<11;row++){
+      ctx.fillStyle = "#0b1324"; ctx.fillRect(f.x1+4, topY+14+row*15, f.x2-f.x1-8, 9);
+      ctx.fillStyle = Math.sin(t*5+row+idx)>0 ? "#38bdf8" : "#67e8f9";
+      ctx.fillRect(f.x1+7, topY+17+row*15, f.x2-f.x1-14, 3);
+    }
+  });
+  ctx.fillStyle = "#334155";
+  ctx.beginPath(); ctx.ellipse(cx, topY, 60, 14, 0, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.stroke();
+}
+
+function drawDesk(a){
+  const s = a.scale, x = a.homeX, y = a.homeY;
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath(); ctx.ellipse(0, 26, 65, 14, 0, 0, Math.PI*2); ctx.fill();
+  const dg = ctx.createLinearGradient(0, -10, 0, 20);
+  dg.addColorStop(0, "#334155"); dg.addColorStop(1, "#1e293b");
+  ctx.fillStyle = dg; ctx.fillRect(-62, -10, 124, 24);
+  ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.3; ctx.strokeRect(-62, -10, 124, 24);
+  [-34, 0, 34].forEach((mx, i)=>{
+    ctx.fillStyle = "#091224"; ctx.fillRect(mx-15, -42, 30, 26);
+    ctx.strokeStyle = a.col; ctx.lineWidth = 1.5; ctx.strokeRect(mx-15, -42, 30, 26);
+    ctx.strokeStyle = a.col; ctx.lineWidth = 1.1; ctx.beginPath();
+    for(let k=0;k<5;k++){
+      const py = -29 + Math.sin(t*4 + k + i + x)*6;
+      if(k===0) ctx.moveTo(mx-11+k*5, py); else ctx.lineTo(mx-11+k*5, py);
+    }
+    ctx.stroke();
+  });
+  ctx.fillStyle = "#1e293b"; ctx.fillRect(-15, 16, 30, 14);
+  ctx.strokeStyle = "#64748b"; ctx.strokeRect(-15, 16, 30, 14);
+  ctx.restore();
+}
+
+function drawRobot(a){
+  const s = a.scale;
+  const standOff = a.state === "SIT" ? 0 : -18;
+  const walkBob = a.state === "WALK" ? Math.abs(Math.sin(t*11))*3.5 : 0;
+  const legSwing = a.state === "WALK" ? Math.sin(t*11)*9 : 0;
+  const typeArm = a.state === "SIT" ? Math.sin(t*15)*2.5 : 0;
+  const headTurn = a.state === "SIT" ? Math.sin(t*2 + a.homeX)*2.5 : 0;
+  ctx.save(); ctx.translate(a.x, a.y + standOff - walkBob); ctx.scale(s, s);
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath(); ctx.ellipse(0, 44 - standOff, 18, 6, 0, 0, Math.PI*2); ctx.fill();
+  if(a.state !== "SIT"){
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(-10, 24 + legSwing*0.4, 7, 22);
+    ctx.fillRect(3, 24 - legSwing*0.4, 7, 22);
+  }
+  const tg = ctx.createLinearGradient(-22, -4, 22, 26);
+  tg.addColorStop(0, "#f1f5f9"); tg.addColorStop(0.5, "#94a3b8"); tg.addColorStop(1, "#334155");
+  ctx.fillStyle = tg;
+  ctx.beginPath(); ctx.moveTo(-21, -2); ctx.lineTo(21, -2); ctx.lineTo(15, 26); ctx.lineTo(-15, 26); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = a.col; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = "#cbd5e1";
+  if(a.state === "HANDOVER" || a.state === "RECEIVE"){
+    const dir = (a.state==="HANDOVER" && transfer.to.homeX > a.homeX) || (a.state==="RECEIVE" && transfer.from.homeX > a.homeX) ? 1 : -1;
+    ctx.fillRect(dir > 0 ? 18 : -40, 1, 22, 6);
+    if(a.holding){ ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(dir*42, 4, 6, 0, Math.PI*2); ctx.fill(); }
+  } else {
+    ctx.fillRect(-26, 0 + typeArm + legSwing*0.4, 6, 17);
+    ctx.fillRect(20, 0 - typeArm - legSwing*0.4, 6, 17);
+    if(a.holding){ ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(24, 16, 5, 0, Math.PI*2); ctx.fill(); }
+  }
+  ctx.fillStyle = "#475569"; ctx.fillRect(-4, -8, 8, 7);
+  const hg = ctx.createRadialGradient(-3+headTurn*0.3, -17, 2, headTurn*0.3, -15, 11);
+  hg.addColorStop(0, "#ffffff"); hg.addColorStop(1, "#64748b");
+  ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(headTurn*0.3, -15, 9.5, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = a.col; ctx.fillRect(-6 + headTurn*0.5, -18, 12, 3.5);
+  ctx.fillStyle = "rgba(15,23,42,0.92)"; ctx.fillRect(-22, 5, 44, 13);
+  ctx.strokeStyle = a.col; ctx.lineWidth = 1.2; ctx.strokeRect(-22, 5, 44, 13);
+  ctx.fillStyle = a.col; ctx.font = "bold 8px monospace"; ctx.textAlign = "center";
+  ctx.fillText(a.label, 0, 14.5);
   ctx.restore();
 }
 
 function draw(){
-  t += 0.04;
-  if(state.autoPlay){
-    state.timer++;
-    if(state.timer===1){ state.stage=0; state.banner="1. SCANNER & FEEDS READING LIVE CANDLES"; }
-    if(state.timer===140){ state.stage=1; state.banner="2. A+ SWEEP DETECTED → TRANSFERRING TO GROQ AI"; }
-    if(state.timer===280){ state.stage=2; state.banner="3. GROQ AI VALIDATING SMC STRUCTURE & RISK"; }
-    if(state.timer===420){ state.stage=3; state.banner="4. TELEGRAM BOT DISPATCHED APPROVE/REJECT CARD"; }
-    if(state.timer===560){ state.stage=4; state.banner="5. CEO APPROVED → cTRADER EXECUTING ORDER!"; }
-    if(state.timer>720){ state.timer=0; }
+  t += 0.035; updateTransfer();
+  if(Math.floor(t*25) % 28 === 0){
+    const last = candles[candles.length-1], o = last.c, c = o + (Math.random()-0.48)*7;
+    candles.shift(); candles.push({o, c, h:Math.max(o,c)+3, l:Math.min(o,c)-3, v:10+Math.random()*22});
+  }
+  // Brighter Well-Lit Server Hall Background!
+  ctx.fillStyle = "#0b1528"; ctx.fillRect(0, 0, 960, 540);
+  const rad = ctx.createRadialGradient(480, 260, 40, 480, 280, 540);
+  rad.addColorStop(0, "rgba(56,189,248,0.28)"); rad.addColorStop(0.6, "rgba(30,58,138,0.22)"); rad.addColorStop(1, "rgba(11,21,40,0.95)");
+  ctx.fillStyle = rad; ctx.fillRect(0, 0, 960, 540);
+
+  ctx.strokeStyle = "rgba(103,232,249,0.2)"; ctx.lineWidth = 1;
+  for(let i=0;i<=14;i++){ ctx.beginPath(); ctx.moveTo(480+(i-7)*42, 225); ctx.lineTo(480+(i-7)*128, 540); ctx.stroke(); }
+  for(let y=245;y<540;y+=38){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(960,y); ctx.stroke(); }
+
+  for(let i=0;i<6;i++){
+    const lx = 14 + i*24, rx = 922 - i*24, ry = 170 - i*7, rh = 190 - i*10;
+    [lx, rx].forEach(sx=>{
+      ctx.fillStyle = "#16243d"; ctx.fillRect(sx, ry, 21, rh);
+      ctx.strokeStyle = "#334155"; ctx.strokeRect(sx, ry, 21, rh);
+      for(let b=0;b<8;b++){
+        ctx.fillStyle = Math.sin(t*5+b+sx)>0 ? "#38bdf8" : "#22d3ee";
+        ctx.fillRect(sx+5, ry+14+b*19, 11, 2.5);
+      }
+    });
   }
 
-  ctx.clearRect(0, 0, 1344, 756);
-
-  // Glowing Data Transfer Beams to Central Core (672, 390)
-  const paths = [
-    {p1:[355,285], p2:[672,390], col:"#facc15", active:state.stage===0},
-    {p1:[990,285], p2:[672,390], col:"#38bdf8", active:state.stage===0},
-    {p1:[275,435], p2:[672,390], col:"#0ea5e9", active:state.stage===1},
-    {p1:[465,550], p2:[672,390], col:"#c084fc", active:state.stage===2},
-    {p1:[1085,435], p2:[672,390], col:"#f472b6", active:state.stage===3},
-    {p1:[672,390], p2:[885,550], col:state.stage===5?"#ef4444":"#34d399", active:state.stage===4||state.stage===5},
-    {p1:[672,260], p2:[930,140], col:"#38bdf8", active:true}
-  ];
-  paths.forEach((pt, idx)=>{
-    ctx.strokeStyle = pt.active ? pt.col : "rgba(56,189,248,0.22)";
-    ctx.lineWidth = pt.active ? 3.5 : 1.5;
-    ctx.beginPath(); ctx.moveTo(pt.p1[0], pt.p1[1]); ctx.lineTo(pt.p2[0], pt.p2[1]); ctx.stroke();
-    if(pt.active){
-      const prog = (t*0.9 + idx*0.2) % 1;
-      const px = pt.p1[0] + (pt.p2[0]-pt.p1[0])*prog;
-      const py = pt.p1[1] + (pt.p2[1]-pt.p1[1])*prog;
-      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI*2); ctx.fill();
-      ctx.strokeStyle = pt.col; ctx.lineWidth = 3; ctx.stroke();
-    }
+  ctx.fillStyle = "#09162e"; ctx.fillRect(495, 58, 430, 118);
+  ctx.strokeStyle = pendingSig ? "#f59e0b" : "#38bdf8"; ctx.lineWidth = 2.4; ctx.strokeRect(495, 58, 430, 118);
+  ctx.fillStyle = "#38bdf8"; ctx.font = "bold 11px monospace"; ctx.textAlign = "left";
+  const lead = liveMarkets[0] ? `${liveMarkets[0].symbol}: ${liveMarkets[0].price}` : "XAUUSD LIVE CHART";
+  ctx.fillText("📺 " + lead, 508, 76);
+  if(pendingSig){
+    ctx.fillStyle = "#fbbf24"; ctx.textAlign = "right";
+    ctx.fillText(`🚨 #${pendingSig.id} ${pendingSig.symbol} ${pendingSig.direction}`, 912, 76);
+  }
+  const minP = Math.min(...candles.map(c=>c.l)), maxP = Math.max(...candles.map(c=>c.h)) || minP+1;
+  const mapY = v => 152 - ((v-minP)/(maxP-minP+0.001))*64;
+  candles.forEach((c, idx)=>{
+    const cx = 515 + idx*15.5, bull = c.c >= c.o;
+    ctx.strokeStyle = bull ? "#10b981" : "#ef4444"; ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath(); ctx.moveTo(cx, mapY(c.h)); ctx.lineTo(cx, mapY(c.l)); ctx.stroke();
+    ctx.fillRect(cx-3.5, Math.min(mapY(c.o), mapY(c.c)), 7, Math.max(2.5, Math.abs(mapY(c.o)-mapY(c.c))));
   });
 
-  // Glowing Name Tags on Robots
-  drawTag(355, 285, "BINANCE",  "Crypto Feed",     "#facc15", state.stage===0);
-  drawTag(990, 285, "YAHOO/FX", "Gold & Forex",    "#38bdf8", state.stage===0);
-  drawTag(275, 435, "SCANNER",  "15m Sweep Hunt",  "#0ea5e9", state.stage===1);
-  drawTag(465, 550, "GROQ AI",  "Validating SMC",  "#c084fc", state.stage===2);
-  drawTag(1085,435, "BOT",      "Telegram HITL",   "#f472b6", state.stage===3);
-  drawTag(885, 550, "cTRADER",  "Order Execution", "#34d399", state.stage===4||state.stage===5);
+  draw3DCentralCore();
+  agents.forEach(drawDesk);
+  [...agents].sort((a,b)=>a.y-b.y).forEach(drawRobot);
 
-  // Top-Right Giant LED Screen Live Status Overlay
-  ctx.fillStyle = "rgba(6,14,32,0.88)"; ctx.fillRect(700, 34, 470, 48);
-  ctx.strokeStyle = state.stage===5?"#ef4444":"#38bdf8"; ctx.lineWidth = 2; ctx.strokeRect(700, 34, 470, 48);
-  const lead = liveMarkets[0] ? `${liveMarkets[0].symbol}: ${liveMarkets[0].price} (${liveMarkets[0].direction})` : "LIVE ENGINE";
-  ctx.fillStyle = "#34d399"; ctx.font = "bold 15px monospace"; ctx.textAlign = "center";
-  ctx.fillText(`${lead}  |  ${state.banner}`, 935, 63);
-
-  // Blinking REC dot
-  if(Math.sin(t*3)>-0.3){
-    ctx.fillStyle="#ef4444"; ctx.beginPath(); ctx.arc(1218, 56, 7, 0, Math.PI*2); ctx.fill();
+  if(transfer.active){
+    ctx.fillStyle = "rgba(15,23,42,0.92)"; ctx.fillRect(260, 492, 440, 30);
+    ctx.strokeStyle = "#facc15"; ctx.lineWidth = 1.5; ctx.strokeRect(260, 492, 440, 30);
+    ctx.fillStyle = "#facc15"; ctx.font = "bold 11.5px monospace"; ctx.textAlign = "center";
+    const actTxt = transfer.phase==="HANDOVER" ? `🤝 HAND-TO-HAND: ${transfer.from.label} → ${transfer.to.label} (${transfer.msg})` : `🚶 ${transfer.from.label} TRANSFERRING: ${transfer.msg}`;
+    ctx.fillText(actTxt, 480, 511);
   }
 
+  ctx.strokeStyle = "rgba(255,255,255,0.45)"; ctx.lineWidth = 2;
+  [[14,14,1,1],[946,14,-1,1],[14,526,1,-1],[946,526,-1,-1]].forEach(([bx,by,dx,dy])=>{
+    ctx.beginPath(); ctx.moveTo(bx, by+dy*22); ctx.lineTo(bx, by); ctx.lineTo(bx+dx*22, by); ctx.stroke();
+  });
+  ctx.textAlign = "left"; ctx.fillStyle = "#f8fafc"; ctx.font = "bold 12px monospace";
+  ctx.fillText("CAM-04 / LEVEL-03", 26, 34);
+  ctx.fillStyle = "#cbd5e1"; ctx.font = "10.5px monospace";
+  ctx.fillText("SLG SECURE SERVER HALL", 26, 48);
+  ctx.textAlign = "right";
+  if(Math.sin(t*3)>-0.3){ ctx.fillStyle="#ef4444"; ctx.beginPath(); ctx.arc(892,30,5,0,Math.PI*2); ctx.fill(); }
+  ctx.fillStyle = "#f8fafc"; ctx.font = "bold 12px monospace";
+  ctx.fillText("REC", 934, 34);
+  ctx.fillStyle = "#cbd5e1"; ctx.font = "10.5px monospace";
+  ctx.fillText(new Date().toISOString().replace("T"," ").slice(0,19), 934, 48);
   requestAnimationFrame(draw);
 }
 draw();
