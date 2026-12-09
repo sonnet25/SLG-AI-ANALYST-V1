@@ -6,12 +6,12 @@
 <style>
   *{box-sizing:border-box}
   body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#03060c;color:#e2e8f0;padding:10px}
-  .wrap{max-width:980px;margin:0 auto;background:#0a101d;border:1px solid #1e293b;border-radius:16px;padding:14px;box-shadow:0 0 40px rgba(14,165,233,.16)}
+  .wrap{max-width:980px;margin:0 auto;background:#0a101d;border:1px solid #1e293b;border-radius:16px;padding:14px;box-shadow:0 0 40px rgba(14,165,233,.14)}
   .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
-  h1{color:#38bdf8;margin:0;font-size:17px} .sub{color:#94a3b8;font-size:11px}
+  h1{color:#38bdf8;margin:0;font-size:17px;letter-spacing:.5px} .sub{color:#94a3b8;font-size:11px}
   .ceo-lock{background:#111827;border:1px solid #334155;color:#94a3b8;padding:6px 12px;border-radius:99px;font-size:12px;cursor:pointer;font-weight:600}
   .ceo-lock.unlocked{border-color:#10b981;color:#34d399;background:#064e3b}
-  .led-frame{border:3px solid #1e293b;border-radius:14px;overflow:hidden;background:#020617;box-shadow:0 0 28px rgba(56,189,248,.18)}
+  .led-frame{border:3px solid #1e293b;border-radius:14px;overflow:hidden;background:#020617;box-shadow:inset 0 0 30px rgba(0,0,0,.95),0 0 28px rgba(56,189,248,.18)}
   canvas{display:block;width:100%;height:auto}
   .ceo-panel{display:none;margin-top:12px;padding:12px;background:#0f172a;border:1px solid #334155;border-radius:12px}
   .ceo-panel.open{display:block}
@@ -40,7 +40,7 @@
   </div>
 
   <div class="led-frame">
-    <canvas id="cctv" width="1344" height="756"></canvas>
+    <canvas id="cctv" width="960" height="540"></canvas>
   </div>
 
   <div class="ceo-panel" id="ceoPanel">
@@ -62,7 +62,6 @@
     <div style="font-weight:700;color:#38bdf8">👑 CEO SECURITY ACCESS</div>
     <div class="sub" style="margin-top:4px">Enter 6-Digit PIN Code</div>
     <input type="password" id="pinInput" maxlength="6" inputmode="numeric" placeholder="••••••">
-    <div id="pinErr" style="color:#f87171;font-size:11px;min-height:16px;margin-bottom:6px"></div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-app" style="flex:1" onclick="unlockCeo()">UNLOCK</button>
       <button class="btn btn-exit" style="flex:1" onclick="closeModal()">CANCEL</button>
@@ -75,26 +74,25 @@ const API = "https://slg-trading-hub.onrender.com";
 const canvas = document.getElementById("cctv");
 const ctx = canvas.getContext("2d");
 
-const bgImg = new Image();
-let bgLoaded = false;
-bgImg.onload = () => { bgLoaded = true; };
-bgImg.src = "bg.jpg";
+let ceoPin = "", liveMarkets = [], pendingSig = null, candles = [];
+for(let i=0;i<26;i++){
+  const base = 3800 + Math.sin(i*0.35)*14 + i*0.3;
+  const o = base + (Math.random()-0.5)*5, c = o + (Math.random()-0.46)*8;
+  candles.push({o, c, h:Math.max(o,c)+Math.random()*4, l:Math.min(o,c)-Math.random()*4, v:10+Math.random()*22});
+}
 
-let ceoPin = "", liveMarkets = [], pendingSig = null;
-
-// Exact Chair Coordinates mapped to your 1344x756 Server Hall Image!
 const agents = [
-  {id:"BINANCE", label:"BINANCE",  homeX:615, homeY:435, x:615, y:435, col:"#facc15", scale:0.78, state:"SIT", holding:false, dir:1},
-  {id:"YAHOO",   label:"YAHOO/FX", homeX:732, homeY:435, x:732, y:435, col:"#38bdf8", scale:0.78, state:"SIT", holding:false, dir:1},
-  {id:"SCANNER", label:"SCANNER",  homeX:405, homeY:505, x:405, y:505, col:"#0ea5e9", scale:0.94, state:"SIT", holding:false, dir:1},
-  {id:"BOT",     label:"BOT",      homeX:938, homeY:505, x:938, y:505, col:"#c084fc", scale:0.94, state:"SIT", holding:false, dir:-1},
-  {id:"GROQ",    label:"GROQ AI",  homeX:565, homeY:585, x:565, y:585, col:"#e879f9", scale:1.12, state:"SIT", holding:false, dir:1},
-  {id:"CTRADER", label:"cTRADER",  homeX:785, homeY:585, x:785, y:585, col:"#10b981", scale:1.12, state:"SIT", holding:false, dir:-1}
+  {id:"BINANCE", label:"BINANCE",  homeX:245, homeY:270, x:245, y:270, col:"#facc15", scale:0.75, state:"SIT", holding:false},
+  {id:"YAHOO",   label:"YAHOO/FX", homeX:715, homeY:270, x:715, y:270, col:"#38bdf8", scale:0.75, state:"SIT", holding:false},
+  {id:"SCANNER", label:"SCANNER",  homeX:170, homeY:360, x:170, y:360, col:"#0ea5e9", scale:0.90, state:"SIT", holding:false},
+  {id:"BOT",     label:"BOT",      homeX:790, homeY:360, x:790, y:360, col:"#a855f7", scale:0.90, state:"SIT", holding:false},
+  {id:"GROQ",    label:"GROQ AI",  homeX:345, homeY:435, x:345, y:435, col:"#c084fc", scale:1.05, state:"SIT", holding:false},
+  {id:"CTRADER", label:"cTRADER",  homeX:615, homeY:435, x:615, y:435, col:"#10b981", scale:1.05, state:"SIT", holding:false}
 ];
 
 const steps = [
   {from:"BINANCE", to:"SCANNER",  msg:"CRYPTO OHLC FEED"},
-  {from:"YAHOO",   to:"SCANNER",  msg:"GOLD & FOREX FEED"},
+  {from:"YAHOO",   to:"SCANNER",  msg:"GOLD/FX CANDLES"},
   {from:"SCANNER", to:"GROQ",     msg:"A+ SWEEP SETUP"},
   {from:"GROQ",    to:"BOT",      msg:"AI VALIDATED 94%"},
   {from:"BOT",     to:"CTRADER",  msg:"CEO APPROVED ORDER"}
@@ -129,22 +127,23 @@ loadAll(); setInterval(loadAll, 6000);
 
 function toggleLock(){
   if(ceoPin) lockCeo();
-  else { document.getElementById("pinInput").value=""; document.getElementById("pinErr").textContent=""; document.getElementById("pinModal").classList.add("open"); }
+  else { document.getElementById("pinInput").value=""; document.getElementById("pinModal").classList.add("open"); }
 }
 function closeModal(){ document.getElementById("pinModal").classList.remove("open"); }
 function unlockCeo(){
-  const v=document.getElementById("pinInput").value.trim();
-  if(v.length!==6)return alert("Enter 6-digit PIN");
-  fetch(API+"/api/verify-pin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin:v})})
-  .then(r=>r.json()).then(d=>{
-    if(!d.ok)return alert("❌ Wrong CEO PIN!");
-    ceoPin=v; closeModal();
+  const v = document.getElementById("pinInput").value.trim();
+  if(v.length !== 6){ alert("Enter 6-digit PIN"); return; }
+  fetch(API+"/api/verify-pin", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({pin: v})
+  }).then(r=>r.json()).then(d=>{
+    if(!d.ok){ alert("❌ Wrong CEO PIN!"); return; }
+    ceoPin = v; closeModal();
     document.getElementById("ceoPanel").classList.add("open");
     document.getElementById("out").classList.add("show");
     document.getElementById("lockBtn").classList.add("unlocked");
-    document.getElementById("lockBtn").textContent="🔓 CEO ACTIVE";
+    document.getElementById("lockBtn").textContent = "🔓 CEO ACTIVE";
   }).catch(()=>alert("Server connecting, try again."));
-}).catch(()=>{ errEl.textContent = "Server error, try again"; });
 }
 function lockCeo(){
   ceoPin = "";
@@ -153,6 +152,7 @@ function lockCeo(){
   document.getElementById("lockBtn").classList.remove("unlocked");
   document.getElementById("lockBtn").textContent = "🔒 CEO";
 }
+
 function sendCeoAction(action){
   if(!pendingSig){ document.getElementById("out").textContent = "No PENDING_APPROVAL order. Click LIVE SCAN first."; return; }
   const out = document.getElementById("out");
@@ -162,9 +162,11 @@ function sendCeoAction(action){
     method:"POST", headers:{"Content-Type":"application/json"},
     body: JSON.stringify({signal_id: pendingSig.id, action, pin: ceoPin})
   }).then(r=>r.json()).then(d=>{
+    if(d.error && d.error.includes("PIN")){ alert("Wrong 6-digit PIN!"); lockCeo(); return; }
     out.textContent = JSON.stringify(d, null, 2); loadAll();
   }).catch(e=>{ out.textContent = "Error: "+e; });
 }
+
 function liveScan(){
   const out = document.getElementById("out");
   out.textContent = "Running Live Market Scan + Groq AI + Telegram...";
@@ -178,153 +180,190 @@ function liveScan(){
 function updateTransfer(){
   if(!transfer.active){
     idleTicks++;
-    if(idleTicks > 95){ idleTicks = 0; const st = steps[stepIdx++ % steps.length]; startTransfer(st.from, st.to, st.msg); }
+    if(idleTicks > 105){ idleTicks = 0; const st = steps[stepIdx++ % steps.length]; startTransfer(st.from, st.to, st.msg); }
     return;
   }
   const f = transfer.from, r = transfer.to;
   transfer.timer++;
   if(transfer.phase === "STAND"){
-    f.state = "STAND"; if(transfer.timer > 18){ transfer.phase = "WALK_TO"; transfer.timer = 0; }
+    f.state = "STAND";
+    if(transfer.timer > 18){ transfer.phase = "WALK_TO"; transfer.timer = 0; }
   } else if(transfer.phase === "WALK_TO"){
     f.state = "WALK";
-    const tx = r.homeX + (f.homeX < r.homeX ? -58 : 58), ty = r.homeY + 18;
+    const tx = r.homeX + (f.homeX < r.homeX ? -48 : 48), ty = r.homeY - 4;
     f.x += (tx - f.x) * 0.065; f.y += (ty - f.y) * 0.065;
-    if(Math.hypot(tx - f.x, ty - f.y) < 8){ transfer.phase = "HANDOVER"; transfer.timer = 0; }
+    if(Math.hypot(tx - f.x, ty - f.y) < 6){ transfer.phase = "HANDOVER"; transfer.timer = 0; }
   } else if(transfer.phase === "HANDOVER"){
     f.state = "HANDOVER"; r.state = "RECEIVE";
     if(transfer.timer === 28){ f.holding = false; r.holding = true; }
     if(transfer.timer > 58){ transfer.phase = "WALK_BACK"; transfer.timer = 0; r.state = "SIT"; r.holding = false; }
   } else if(transfer.phase === "WALK_BACK"){
-    f.state = "WALK"; f.x += (f.homeX - f.x) * 0.07; f.y += (f.homeY - f.y) * 0.07;
-    if(Math.hypot(f.homeX - f.x, f.homeY - f.y) < 5){ f.x=f.homeX; f.y=f.homeY; f.state="SIT"; transfer.active=false; transfer.phase="IDLE"; }
+    f.state = "WALK";
+    f.x += (f.homeX - f.x) * 0.07; f.y += (f.homeY - f.y) * 0.07;
+    if(Math.hypot(f.homeX - f.x, f.homeY - f.y) < 4){ f.x=f.homeX; f.y=f.homeY; f.state="SIT"; transfer.active=false; transfer.phase="IDLE"; }
   }
+}
+
+function draw3DCentralCore(){
+  agents.forEach(a=>{
+    ctx.strokeStyle = "rgba(56,189,248,0.22)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(480, 305); ctx.quadraticCurveTo(480, a.homeY, a.homeX, a.homeY); ctx.stroke();
+  });
+  const cx = 480, topY = 128, h = 185;
+  ctx.fillStyle = "rgba(0,0,0,0.6)";
+  ctx.beginPath(); ctx.ellipse(cx, topY+h+6, 74, 18, 0, 0, Math.PI*2); ctx.fill();
+  const faces = [
+    {x1:cx-60, x2:cx-24, col1:"#0f172a", col2:"#1e293b"},
+    {x1:cx-24, x2:cx+24, col1:"#1e293b", col2:"#0f172a"},
+    {x1:cx+24, x2:cx+60, col1:"#0b1324", col2:"#020617"}
+  ];
+  faces.forEach((f, idx)=>{
+    const g = ctx.createLinearGradient(f.x1, topY, f.x2, topY+h);
+    g.addColorStop(0, f.col1); g.addColorStop(1, f.col2);
+    ctx.fillStyle = g; ctx.fillRect(f.x1, topY, f.x2-f.x1, h);
+    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.2; ctx.strokeRect(f.x1, topY, f.x2-f.x1, h);
+    for(let row=0;row<11;row++){
+      ctx.fillStyle = "#020617"; ctx.fillRect(f.x1+4, topY+14+row*15, f.x2-f.x1-8, 9);
+      ctx.fillStyle = Math.sin(t*5+row+idx)>0 ? "#38bdf8" : "#22d3ee";
+      ctx.fillRect(f.x1+7, topY+17+row*15, f.x2-f.x1-14, 3);
+    }
+  });
+  ctx.fillStyle = "#1e293b";
+  ctx.beginPath(); ctx.ellipse(cx, topY, 60, 14, 0, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.stroke();
+}
+
+function drawDesk(a){
+  const s = a.scale, x = a.homeX, y = a.homeY;
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = "rgba(0,0,0,0.5)";
+  ctx.beginPath(); ctx.ellipse(0, 26, 65, 14, 0, 0, Math.PI*2); ctx.fill();
+  const dg = ctx.createLinearGradient(0, -10, 0, 20);
+  dg.addColorStop(0, "#1e293b"); dg.addColorStop(1, "#0b1220");
+  ctx.fillStyle = dg; ctx.fillRect(-62, -10, 124, 24);
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1.2; ctx.strokeRect(-62, -10, 124, 24);
+  [-34, 0, 34].forEach((mx, i)=>{
+    ctx.fillStyle = "#020617"; ctx.fillRect(mx-15, -42, 30, 26);
+    ctx.strokeStyle = a.col; ctx.lineWidth = 1.3; ctx.strokeRect(mx-15, -42, 30, 26);
+    ctx.strokeStyle = a.col; ctx.lineWidth = 1; ctx.beginPath();
+    for(let k=0;k<5;k++){
+      const py = -29 + Math.sin(t*4 + k + i + x)*6;
+      if(k===0) ctx.moveTo(mx-11+k*5, py); else ctx.lineTo(mx-11+k*5, py);
+    }
+    ctx.stroke();
+  });
+  ctx.fillStyle = "#0f172a"; ctx.fillRect(-15, 16, 30, 14);
+  ctx.strokeStyle = "#475569"; ctx.strokeRect(-15, 16, 30, 14);
+  ctx.restore();
 }
 
 function drawRobot(a){
   const s = a.scale;
-  const standOff = a.state === "SIT" ? 0 : -26;
-  const walkBob = a.state === "WALK" ? Math.abs(Math.sin(t*11))*4.5 : 0;
-  const legSwing = a.state === "WALK" ? Math.sin(t*11)*11 : 0;
-  const typeArm = a.state === "SIT" ? Math.sin(t*15)*3 : 0;
-  const headTurn = a.state === "SIT" ? Math.sin(t*2 + a.homeX)*3 : 0;
-
-  ctx.save();
-  ctx.translate(a.x, a.y + standOff - walkBob);
-  ctx.scale(s, s);
-
-  // Soft floor shadow when walking/standing
+  const standOff = a.state === "SIT" ? 0 : -18;
+  const walkBob = a.state === "WALK" ? Math.abs(Math.sin(t*11))*3.5 : 0;
+  const legSwing = a.state === "WALK" ? Math.sin(t*11)*9 : 0;
+  const typeArm = a.state === "SIT" ? Math.sin(t*15)*2.5 : 0;
+  const headTurn = a.state === "SIT" ? Math.sin(t*2 + a.homeX)*2.5 : 0;
+  ctx.save(); ctx.translate(a.x, a.y + standOff - walkBob); ctx.scale(s, s);
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  ctx.beginPath(); ctx.ellipse(0, 44 - standOff, 18, 6, 0, 0, Math.PI*2); ctx.fill();
   if(a.state !== "SIT"){
-    ctx.fillStyle = "rgba(0,0,0,0.55)";
-    ctx.beginPath(); ctx.ellipse(0, 66, 22, 7, 0, 0, Math.PI*2); ctx.fill();
-    // Articulated Chrome Legs
     ctx.fillStyle = "#64748b";
-    ctx.fillRect(-12, 34 + legSwing*0.45, 9, 30);
-    ctx.fillRect(3, 34 - legSwing*0.45, 9, 30);
-    ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(-12, 46 + legSwing*0.45, 9, 5);
-    ctx.fillRect(3, 46 - legSwing*0.45, 9, 5);
+    ctx.fillRect(-10, 24 + legSwing*0.4, 7, 22);
+    ctx.fillRect(3, 24 - legSwing*0.4, 7, 22);
   }
-
-  // Broad Shoulders + Chrome Humanoid Torso
-  const tg = ctx.createLinearGradient(-26, -6, 26, 36);
-  tg.addColorStop(0, "#f1f5f9"); tg.addColorStop(0.5, "#64748b"); tg.addColorStop(1, "#1e293b");
+  const tg = ctx.createLinearGradient(-22, -4, 22, 26);
+  tg.addColorStop(0, "#e2e8f0"); tg.addColorStop(0.45, "#64748b"); tg.addColorStop(1, "#1e293b");
   ctx.fillStyle = tg;
-  ctx.beginPath();
-  ctx.moveTo(-25, -4); ctx.lineTo(25, -4); ctx.lineTo(18, 34); ctx.lineTo(-18, 34); ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = a.col; ctx.lineWidth = 1.6; ctx.stroke();
-
-  // Articulated Arms
-  ctx.fillStyle = "#cbd5e1";
+  ctx.beginPath(); ctx.moveTo(-21, -2); ctx.lineTo(21, -2); ctx.lineTo(15, 26); ctx.lineTo(-15, 26); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = a.col; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = "#94a3b8";
   if(a.state === "HANDOVER" || a.state === "RECEIVE"){
     const dir = (a.state==="HANDOVER" && transfer.to.homeX > a.homeX) || (a.state==="RECEIVE" && transfer.from.homeX > a.homeX) ? 1 : -1;
-    ctx.fillRect(dir > 0 ? 22 : -48, 0, 26, 8);
-    if(a.holding){
-      ctx.fillStyle = "#facc15";
-      ctx.beginPath(); ctx.arc(dir*50, 4, 8, 0, Math.PI*2); ctx.fill();
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
-    }
+    ctx.fillRect(dir > 0 ? 18 : -40, 1, 22, 6);
+    if(a.holding){ ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(dir*42, 4, 6, 0, Math.PI*2); ctx.fill(); }
   } else {
-    ctx.fillRect(-31, -2 + typeArm + legSwing*0.4, 8, 22);
-    ctx.fillRect(23, -2 - typeArm - legSwing*0.4, 8, 22);
-    if(a.holding){
-      ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(28, 19, 6.5, 0, Math.PI*2); ctx.fill();
-    }
+    ctx.fillRect(-26, 0 + typeArm + legSwing*0.4, 6, 17);
+    ctx.fillRect(20, 0 - typeArm - legSwing*0.4, 6, 17);
+    if(a.holding){ ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(24, 16, 5, 0, Math.PI*2); ctx.fill(); }
   }
-
-  // Neck + Chrome Head + Glowing Visor
-  ctx.fillStyle = "#334155"; ctx.fillRect(-5, -11, 10, 8);
-  const hg = ctx.createRadialGradient(-3+headTurn*0.3, -22, 2, headTurn*0.3, -20, 13);
-  hg.addColorStop(0, "#ffffff"); hg.addColorStop(1, "#475569");
-  ctx.fillStyle = hg;
-  ctx.beginPath(); ctx.arc(headTurn*0.3, -20, 12, 0, Math.PI*2); ctx.fill();
-  ctx.fillStyle = a.col;
-  ctx.fillRect(-8 + headTurn*0.5, -23, 16, 4.5);
-
-  // Glowing Name Badge on Robot's Back!
-  ctx.fillStyle = "rgba(2,6,23,0.95)";
-  ctx.fillRect(-28, 6, 56, 16);
-  ctx.strokeStyle = a.col; ctx.lineWidth = 1.4; ctx.strokeRect(-28, 6, 56, 16);
-  ctx.fillStyle = a.col; ctx.font = "bold 9.5px monospace"; ctx.textAlign = "center";
-  ctx.fillText(a.label, 0, 17.5);
-
+  ctx.fillStyle = "#334155"; ctx.fillRect(-4, -8, 8, 7);
+  const hg = ctx.createRadialGradient(-3+headTurn*0.3, -17, 2, headTurn*0.3, -15, 11);
+  hg.addColorStop(0, "#f8fafc"); hg.addColorStop(1, "#475569");
+  ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(headTurn*0.3, -15, 9.5, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = a.col; ctx.fillRect(-6 + headTurn*0.5, -18, 12, 3.5);
+  ctx.fillStyle = "rgba(2,6,23,0.92)"; ctx.fillRect(-22, 5, 44, 13);
+  ctx.strokeStyle = a.col; ctx.lineWidth = 1; ctx.strokeRect(-22, 5, 44, 13);
+  ctx.fillStyle = a.col; ctx.font = "bold 8px monospace"; ctx.textAlign = "center";
+  ctx.fillText(a.label, 0, 14.5);
   ctx.restore();
 }
 
 function draw(){
-  t += 0.035;
-  updateTransfer();
-
-  if(bgLoaded){
-    ctx.drawImage(bgImg, 0, 0, 1344, 756);
-  } else {
-    ctx.fillStyle = "#040812"; ctx.fillRect(0, 0, 1344, 756);
+  t += 0.035; updateTransfer();
+  if(Math.floor(t*25) % 28 === 0){
+    const last = candles[candles.length-1], o = last.c, c = o + (Math.random()-0.48)*7;
+    candles.shift(); candles.push({o, c, h:Math.max(o,c)+3, l:Math.min(o,c)-3, v:10+Math.random()*22});
   }
-
-  // Live Status Ticker Overlay on the Giant Curved LED Wall (Top Center)
-  ctx.fillStyle = "rgba(4, 11, 26, 0.86)";
-  ctx.fillRect(390, 62, 564, 38);
-  ctx.strokeStyle = pendingSig ? "#f59e0b" : "#38bdf8"; ctx.lineWidth = 2;
-  ctx.strokeRect(390, 62, 564, 38);
-  ctx.font = "bold 15px monospace"; ctx.textAlign = "center";
+  ctx.fillStyle = "#040812"; ctx.fillRect(0, 0, 960, 540);
+  const rad = ctx.createRadialGradient(480, 270, 30, 480, 280, 500);
+  rad.addColorStop(0, "rgba(14,165,233,0.18)"); rad.addColorStop(1, "rgba(2,6,17,0.98)");
+  ctx.fillStyle = rad; ctx.fillRect(0, 0, 960, 540);
+  ctx.strokeStyle = "rgba(56,189,248,0.1)"; ctx.lineWidth = 1;
+  for(let i=0;i<=14;i++){ ctx.beginPath(); ctx.moveTo(480+(i-7)*42, 225); ctx.lineTo(480+(i-7)*128, 540); ctx.stroke(); }
+  for(let y=245;y<540;y+=38){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(960,y); ctx.stroke(); }
+  for(let i=0;i<6;i++){
+    const lx = 14 + i*24, rx = 922 - i*24, ry = 170 - i*7, rh = 190 - i*10;
+    [lx, rx].forEach(sx=>{
+      ctx.fillStyle = "#0b1324"; ctx.fillRect(sx, ry, 21, rh);
+      ctx.strokeStyle = "#1e293b"; ctx.strokeRect(sx, ry, 21, rh);
+      for(let b=0;b<8;b++){
+        ctx.fillStyle = Math.sin(t*5+b+sx)>0 ? "#38bdf8" : "#0ea5e9";
+        ctx.fillRect(sx+5, ry+14+b*19, 11, 2.5);
+      }
+    });
+  }
+  ctx.fillStyle = "#050c1d"; ctx.fillRect(495, 58, 430, 118);
+  ctx.strokeStyle = pendingSig ? "#f59e0b" : "#38bdf8"; ctx.lineWidth = 2.2; ctx.strokeRect(495, 58, 430, 118);
+  ctx.fillStyle = "#38bdf8"; ctx.font = "bold 11px monospace"; ctx.textAlign = "left";
+  const lead = liveMarkets[0] ? `${liveMarkets[0].symbol}: ${liveMarkets[0].price}` : "XAUUSD LIVE CHART";
+  ctx.fillText("📺 " + lead, 508, 76);
   if(pendingSig){
-    ctx.fillStyle = "#fbbf24";
-    ctx.fillText(`🚨 LIVE SIGNAL #${pendingSig.id}: ${pendingSig.symbol} ${pendingSig.direction} @ ${pendingSig.entry} — CEO APPROVAL`, 672, 86);
-  } else {
-    const mStr = liveMarkets.slice(0,3).map(m=>`${m.symbol}: ${m.price}`).join("  |  ") || "SCANNING GLOBAL MARKETS...";
-    ctx.fillStyle = "#34d399";
-    ctx.fillText(`📺 ${mStr}`, 672, 86);
+    ctx.fillStyle = "#fbbf24"; ctx.textAlign = "right";
+    ctx.fillText(`🚨 #${pendingSig.id} ${pendingSig.symbol} ${pendingSig.direction}`, 912, 76);
   }
-
-  // Draw Robots sorted by Y depth so walking in front/behind looks natural
-  [...agents].sort((a,b)=>a.y-b.y).forEach(drawRobot);
-
-  // Handover Action Banner (Bottom Center)
-  if(transfer.active){
-    ctx.fillStyle = "rgba(2,6,23,0.9)"; ctx.fillRect(372, 694, 600, 38);
-    ctx.strokeStyle = "#facc15"; ctx.lineWidth = 1.8; ctx.strokeRect(372, 694, 600, 38);
-    ctx.fillStyle = "#facc15"; ctx.font = "bold 14px monospace"; ctx.textAlign = "center";
-    const actTxt = transfer.phase==="HANDOVER" ? `🤝 HAND-TO-HAND: ${transfer.from.label} → ${transfer.to.label} (${transfer.msg})` : `🚶 ${transfer.from.label} TRANSFERRING: ${transfer.msg}`;
-    ctx.fillText(actTxt, 672, 718);
-  }
-
-  // CCTV Corner Brackets & CAM-04 REC HUD
-  ctx.strokeStyle = "rgba(255,255,255,0.45)"; ctx.lineWidth = 2.5;
-  [[18,18,1,1],[1326,18,-1,1],[18,738,1,-1],[1326,738,-1,-1]].forEach(([bx,by,dx,dy])=>{
-    ctx.beginPath(); ctx.moveTo(bx, by+dy*30); ctx.lineTo(bx, by); ctx.lineTo(bx+dx*30, by); ctx.stroke();
+  const minP = Math.min(...candles.map(c=>c.l)), maxP = Math.max(...candles.map(c=>c.h)) || minP+1;
+  const mapY = v => 152 - ((v-minP)/(maxP-minP+0.001))*64;
+  candles.forEach((c, idx)=>{
+    const cx = 515 + idx*15.5, bull = c.c >= c.o;
+    ctx.strokeStyle = bull ? "#10b981" : "#ef4444"; ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath(); ctx.moveTo(cx, mapY(c.h)); ctx.lineTo(cx, mapY(c.l)); ctx.stroke();
+    ctx.fillRect(cx-3.5, Math.min(mapY(c.o), mapY(c.c)), 7, Math.max(2.5, Math.abs(mapY(c.o)-mapY(c.c))));
   });
-  ctx.textAlign = "left"; ctx.fillStyle = "#f8fafc"; ctx.font = "bold 16px monospace";
-  ctx.fillText("CAM-04 / LEVEL-03", 36, 44);
-  ctx.fillStyle = "#cbd5e1"; ctx.font = "13px monospace";
-  ctx.fillText("SLG SECURE SERVER HALL", 36, 64);
-
+  draw3DCentralCore();
+  agents.forEach(drawDesk);
+  [...agents].sort((a,b)=>a.y-b.y).forEach(drawRobot);
+  if(transfer.active){
+    ctx.fillStyle = "rgba(2,6,23,0.9)"; ctx.fillRect(260, 492, 440, 30);
+    ctx.strokeStyle = "#facc15"; ctx.lineWidth = 1.5; ctx.strokeRect(260, 492, 440, 30);
+    ctx.fillStyle = "#facc15"; ctx.font = "bold 11.5px monospace"; ctx.textAlign = "center";
+    const actTxt = transfer.phase==="HANDOVER" ? `🤝 HAND-TO-HAND: ${transfer.from.label} → ${transfer.to.label} (${transfer.msg})` : `🚶 ${transfer.from.label} TRANSFERRING: ${transfer.msg}`;
+    ctx.fillText(actTxt, 480, 511);
+  }
+  ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 2;
+  [[14,14,1,1],[946,14,-1,1],[14,526,1,-1],[946,526,-1,-1]].forEach(([bx,by,dx,dy])=>{
+    ctx.beginPath(); ctx.moveTo(bx, by+dy*22); ctx.lineTo(bx, by); ctx.lineTo(bx+dx*22, by); ctx.stroke();
+  });
+  ctx.textAlign = "left"; ctx.fillStyle = "#f8fafc"; ctx.font = "bold 12px monospace";
+  ctx.fillText("CAM-04 / LEVEL-03", 26, 34);
+  ctx.fillStyle = "#94a3b8"; ctx.font = "10.5px monospace";
+  ctx.fillText("SLG SECURE SERVER HALL", 26, 48);
   ctx.textAlign = "right";
-  if(Math.sin(t*3)>-0.3){ ctx.fillStyle="#ef4444"; ctx.beginPath(); ctx.arc(1254,39,7,0,Math.PI*2); ctx.fill(); }
-  ctx.fillStyle = "#f8fafc"; ctx.font = "bold 16px monospace";
-  ctx.fillText("REC", 1308, 44);
-  ctx.fillStyle = "#cbd5e1"; ctx.font = "13px monospace";
-  ctx.fillText(new Date().toISOString().replace("T"," ").slice(0,19), 1308, 64);
-
+  if(Math.sin(t*3)>-0.3){ ctx.fillStyle="#ef4444"; ctx.beginPath(); ctx.arc(892,30,5,0,Math.PI*2); ctx.fill(); }
+  ctx.fillStyle = "#f8fafc"; ctx.font = "bold 12px monospace";
+  ctx.fillText("REC", 934, 34);
+  ctx.fillStyle = "#94a3b8"; ctx.font = "10.5px monospace";
+  ctx.fillText(new Date().toISOString().replace("T"," ").slice(0,19), 934, 48);
   requestAnimationFrame(draw);
 }
 draw();
