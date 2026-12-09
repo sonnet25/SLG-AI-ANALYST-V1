@@ -58,7 +58,7 @@ bgImg.src = "/duo_hall.jpg";
 
 let liveMarkets = [], pendingSig = null;
 // Stages: 0=GROQUE ANALYZING, 1=TRANSFER TO T.BOT, 2=T.BOT EXECUTING, 3=BROKER CANCELLED -> RETURN TO GROQUE
-let state = { stage: 0, autoPlay: true, timer: 0, banner: "1. GROQUE AI SCANNING BINANCE, YAHOO & FOREX-GLOBAL..." };
+let state = { stage: 0, autoPlay: false, timer: 0, banner: "1. GROQUE AI SCANNING BINANCE, YAHOO & FOREX-GLOBAL..." };
 
 function loadAll(){
   fetch(API+"/api/markets").then(r=>r.json()).then(d=>{
@@ -70,10 +70,18 @@ function loadAll(){
   }).catch(()=>{ document.getElementById("sysStatus").textContent = "🟡 SYNCING..."; });
 
   fetch(API+"/api/signals").then(r=>r.json()).then(d=>{
-    pendingSig = (d.signals || []).find(x => x.status === "PENDING_APPROVAL") || null;
+    const sigs = d.signals || [];
+    const latest = sigs[0] || null;
+    pendingSig = sigs.find(x => x.status === "PENDING_APPROVAL") || null;
+    if(!state.autoPlay && latest){
+      if(latest.status === "PENDING_APPROVAL"){ state.stage=1; state.banner=`🚨 #${latest.id} ${latest.symbol} ${latest.direction} → WAITING ON TELEGRAM`; }
+      else if(latest.status === "OPEN_ON_CTRADER"){ state.stage=2; state.banner=`✅ #${latest.id} ${latest.symbol} LIVE ON cTRADER!`; }
+      else if(latest.status === "REJECTED" || latest.status === "APPROVED"){ state.stage=3; state.banner=`🔄 #${latest.id} CANCELLED/RETURNED → GROQUE AI`; }
+      else { state.stage=0; state.banner="🤖 GROQUE AI AUTO-SCANNING LIVE MARKETS..."; }
+    }
   }).catch(()=>{});
 }
-loadAll(); setInterval(loadAll, 8000);
+loadAll(); setInterval(loadAll, 4000);
 
 function playRoleplay(){ state.autoPlay=true; state.stage=0; state.timer=0; out.textContent="▶ Playing Groque AI ↔ Telegram Bot Roleplay..."; }
 function ceoAction(act){
