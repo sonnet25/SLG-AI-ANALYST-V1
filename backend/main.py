@@ -1,7 +1,7 @@
-﻿from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager
 import asyncio, json, os, sqlite3, subprocess, time, urllib.request, urllib.error
 from starlette.applications import Starlette
-from starlette.responses import HTMLResponse, JSONResponse
+from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
@@ -10,10 +10,8 @@ DB_PATH = "/tmp/slg_trading.db"
 ENGINE = {
     "phase": "SCANNING",
     "detail": "Groque AI scanning live Forex, Gold, Oil & Crypto...",
-    "last_scan": 0,
-    "next_scan": 0,
-    "best_symbol": "-",
-    "best_score": 0,
+    "last_scan": 0, "next_scan": 0,
+    "best_symbol": "-", "best_score": 0,
     "ai_verdict": "Waiting for next scan..."
 }
 
@@ -132,7 +130,7 @@ def call_groq_with_setup(setup):
 def tg_api(method, payload):
     tok = env("TELEGRAM_BOT_TOKEN", "demo")
     if not tok or tok == "demo": return {"ok": False, "reason": "Token not set"}
-    req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/{method}", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/{method}", data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=10) as r: return json.loads(r.read().decode())
     except Exception as e: return {"ok": False, "reason": str(e)}
@@ -144,12 +142,17 @@ def save_and_send_signal(setup, ai_text, chat_id):
             (setup["symbol"], setup["direction"], setup["entry"], setup["sl"], setup["tp"], setup["rr"], setup["score"], ai_text, "PENDING_APPROVAL", int(time.time()))
         )
         sig_id = cur.lastrowid
-    msg = (f"ðŸš¨ SLG LIVE SIGNAL #{sig_id}\nâ”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”\n"
-           f"ðŸ“Š {setup['symbol']} | {setup['direction']} | Score: {setup['score']}/100\n"
-           f"ðŸ’° Entry: {setup['entry']}\nðŸ›‘ SL: {setup['sl']} | ðŸŽ¯ TP: {setup['tp']}\n"
-           f"âš–ï¸ R:R = 1 : {setup['rr']} | Risk: 0.5%\nðŸ§  Groq AI:\n{ai_text}\n"
-           f"â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”\nâ³ Status: PENDING YOUR APPROVAL")
-    markup = {"inline_keyboard": [[{"text": "âœ… APPROVE", "callback_data": f"APPROVE:{sig_id}"}, {"text": "âŒ REJECT", "callback_data": f"REJECT:{sig_id}"}]]}
+    line = "\u2501" * 18
+    msg = (
+        f"\U0001f6a8 SLG LIVE SIGNAL #{sig_id}\n{line}\n"
+        f"\U0001f4ca {setup['symbol']} | {setup['direction']} | Score: {setup['score']}/100\n"
+        f"\U0001f4b0 Entry: {setup['entry']}\n"
+        f"\U0001f6d1 SL: {setup['sl']} | \U0001f3af TP: {setup['tp']}\n"
+        f"\u2696\ufe0f R:R = 1 : {setup['rr']} | Risk: 0.5%\n"
+        f"\U0001f9e0 Groq AI:\n{ai_text}\n{line}\n"
+        f"\u23f3 Status: PENDING YOUR APPROVAL"
+    )
+    markup = {"inline_keyboard": [[{"text": "\u2705 APPROVE", "callback_data": f"APPROVE:{sig_id}"}, {"text": "\u274c REJECT", "callback_data": f"REJECT:{sig_id}"}]]}
     res = tg_api("sendMessage", {"chat_id": chat_id, "text": msg, "reply_markup": markup}) if chat_id and str(chat_id) != "0" else {"ok": False}
     return sig_id, res
 
@@ -190,8 +193,8 @@ async def auto_scanner_loop():
                     row = next((r for r in opens if r[4] == cl["pos_id"]), None)
                     if row:
                         with sqlite3.connect(DB_PATH) as c: c.execute("UPDATE signals SET status='CLOSED' WHERE id=?", (row[0],))
-                        icon = "ðŸŸ¢ PROFIT" if cl["pnl"] >= 0 else "ðŸ”´ LOSS"
-                        msg = f"ðŸ TRADE CLOSED (#{row[0]})\nâ”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”\nðŸ“Š {row[1]} | {row[2]}\nðŸ’° Entry: {row[3]} â†’ Close: {cl['close_price']}\nðŸ’µ Net PnL: ${cl['pnl']} ({icon})"
+                        icon = "\U0001f7e2 PROFIT" if cl["pnl"] >= 0 else "\U0001f534 LOSS"
+                        msg = f"\U0001f3c1 TRADE CLOSED (#{row[0]})\n" + "\u2501"*18 + f"\n\U0001f4ca {row[1]} | {row[2]}\n\U0001f4b0 Entry: {row[3]} -> Close: {cl['close_price']}\n\U0001f4b5 Net PnL: ${cl['pnl']} ({icon})"
                         await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": env("TELEGRAM_AUTHORIZED_CHAT_ID"), "text": msg})
         except Exception: pass
         await asyncio.sleep(60)
@@ -249,13 +252,13 @@ async def signal_action(request):
             ENGINE["detail"] = f"cTrader Filled #{sig_id}" if ex.get("ok") else f"Broker Cancelled #{sig_id} -> Returned to Groque AI!"
             with sqlite3.connect(DB_PATH) as c:
                 c.execute("UPDATE signals SET status=?, pos_id=? WHERE id=?", (new_st, int(ex.get("pos_id", 0) or 0), sig_id))
-            if cid != "0": await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": f"ðŸ¤– #{sig_id} {row[0]} -> {ex.get('message')}"})
+            if cid != "0": await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": f"\U0001f916 #{sig_id} {row[0]} -> {ex.get('message')}"})
             return JSONResponse({"ok": ex.get("ok", False), "status": new_st, "detail": ex.get("message")})
         else:
             ENGINE["phase"] = "RETURNED_TO_GROQUE"
             ENGINE["detail"] = f"Order #{sig_id} Rejected -> Returned to Groque AI!"
             with sqlite3.connect(DB_PATH) as c: c.execute("UPDATE signals SET status='REJECTED' WHERE id=?", (sig_id,))
-            if cid != "0": await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": f"âŒ REJECTED (#{sig_id}) -> Returned to Groque AI"})
+            if cid != "0": await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": f"\u274c REJECTED (#{sig_id}) -> Returned to Groque AI"})
             return JSONResponse({"ok": True, "status": "REJECTED"})
     except Exception as e: return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
@@ -265,10 +268,9 @@ async def tg_webhook(request):
         if "callback_query" in data:
             cq = data["callback_query"]
             action, sig_id = (cq.get("data") or "REJECT:0").split(":", 1)
-            new_status = "APPROVED" if action == "APPROVE" else "REJECTED"
             msg = cq.get("message") or {}
             cid, mid = (msg.get("chat") or {}).get("id"), msg.get("message_id")
-            old_txt = (msg.get("text") or "").replace("â³ Status: PENDING YOUR APPROVAL", "").strip()
+            old_txt = (msg.get("text") or "").replace("\u23f3 Status: PENDING YOUR APPROVAL", "").strip()
             if action == "APPROVE":
                 ENGINE["phase"] = "EXECUTING"
                 with sqlite3.connect(DB_PATH) as c:
@@ -282,25 +284,25 @@ async def tg_webhook(request):
                         ENGINE["detail"] = f"cTrader Executed #{sig_id} ({row[0]} {row[1]})"
                         with sqlite3.connect(DB_PATH) as c:
                             c.execute("UPDATE signals SET status='OPEN_ON_CTRADER', pos_id=? WHERE id=?", (int(ex.get("pos_id", 0) or 0), int(sig_id)))
-                        badge = f"âœ… EXECUTED ON cTRADER (#{sig_id})\n{ex.get('message')}"
+                        badge = f"\u2705 EXECUTED ON cTRADER (#{sig_id})\n{ex.get('message')}"
                     else:
                         ENGINE["phase"] = "RETURNED_TO_GROQUE"
                         ENGINE["detail"] = f"Broker Rejected #{sig_id} -> Returned to Groque AI!"
                         with sqlite3.connect(DB_PATH) as c: c.execute("UPDATE signals SET status='EXEC_FAILED' WHERE id=?", (int(sig_id),))
-                        badge = f"ðŸ”„ BROKER CANCELLED (#{sig_id}) -> RETURNED TO GROQUE\n{ex.get('message')}"
-                else: badge = f"âœ… APPROVED (#{sig_id})"
+                        badge = f"\U0001f504 BROKER CANCELLED (#{sig_id}) -> RETURNED TO GROQUE\n{ex.get('message')}"
+                else: badge = f"\u2705 APPROVED (#{sig_id})"
             else:
                 ENGINE["phase"] = "RETURNED_TO_GROQUE"
                 ENGINE["detail"] = f"CEO Rejected #{sig_id} -> Returned to Groque AI!"
                 with sqlite3.connect(DB_PATH) as c: c.execute("UPDATE signals SET status='REJECTED' WHERE id=?", (int(sig_id),))
-                badge = f"âŒ REJECTED (#{sig_id}) -> Returned to Groque AI"
+                badge = f"\u274c REJECTED (#{sig_id}) -> Returned to Groque AI"
             await asyncio.to_thread(tg_api, "answerCallbackQuery", {"callback_query_id": cq["id"], "text": badge[:180]})
             await asyncio.to_thread(tg_api, "editMessageText", {"chat_id": cid, "message_id": mid, "text": f"{old_txt}\n\n{badge}"})
             return JSONResponse({"ok": True})
         msg = data.get("message") or {}
         cid, txt = (msg.get("chat") or {}).get("id"), (msg.get("text") or "").strip()
         if cid and txt.startswith("/start"):
-            await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": f"âœ… SLG AI Analyst V1.0 LIVE!\nChat ID: {cid}\n/scan | /status | /history"})
+            await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": f"\u2705 SLG AI Analyst V1.0 LIVE!\nChat ID: {cid}\n/scan | /status | /history"})
         elif cid and (txt.startswith("/scan") or txt.startswith("/analyze")):
             res = await asyncio.gather(*(asyncio.to_thread(analyze_symbol, s) for s in SYMBOLS))
             valid = [x for x in res if x.get("ok")]
@@ -311,12 +313,12 @@ async def tg_webhook(request):
         elif cid and txt.startswith("/status"):
             res = await asyncio.gather(*(asyncio.to_thread(analyze_symbol, s) for s in SYMBOLS))
             lines = [f"â€¢ {m['symbol']}: {m.get('price','N/A')} ({m.get('direction','-')})" for m in res]
-            await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": "ðŸ“Š LIVE PRICES:\n" + "\n".join(lines)})
+            await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": "\U0001f4ca LIVE PRICES:\n" + "\n".join(lines)})
         elif cid and txt.startswith("/history"):
             with sqlite3.connect(DB_PATH) as c:
                 rows = c.execute("SELECT id,symbol,direction,entry,status FROM signals ORDER BY id DESC LIMIT 5").fetchall()
             lines = [f"#{r[0]} {r[1]} {r[2]} @ {r[3]} -> {r[4]}" for r in rows] or ["No signals yet."]
-            await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": "ðŸ“œ RECENT:\n" + "\n".join(lines)})
+            await asyncio.to_thread(tg_api, "sendMessage", {"chat_id": cid, "text": "\U0001f4dc RECENT:\n" + "\n".join(lines)})
     except Exception: pass
     return JSONResponse({"ok": True})
 
