@@ -1,8 +1,8 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SLG AI â€” 100% Real-Time Automation</title>
+<title>SLG AI - 100% Real-Time Video Automation</title>
 <style>
   *{box-sizing:border-box}
   body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#050811;color:#e2e8f0;padding:10px}
@@ -10,7 +10,8 @@
   .top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
   h1{color:#38bdf8;margin:0;font-size:18px} .sub{color:#94a3b8;font-size:11px}
   .led-frame{position:relative;border:3px solid #1e293b;border-radius:14px;overflow:hidden;background:#020617}
-  canvas{display:block;width:100%;height:auto}
+  .bg-vid{display:block;width:100%;height:auto;object-fit:cover}
+  canvas.hud{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
   .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:12px 0}
   button{border:none;padding:11px 10px;border-radius:9px;cursor:pointer;font-weight:700;font-size:13px;color:#fff}
   .btn-scan{background:#0284c7} .btn-app{background:#059669} .btn-rej{background:#dc2626}
@@ -24,18 +25,19 @@
 <div class="wrap">
   <div class="top">
     <div>
-      <h1>SLG AI â€” REAL-TIME AUTOMATION HALL</h1>
-      <div class="sub" id="sysStatus">ðŸŸ¢ Syncing with Live Backend...</div>
+      <h1>SLG AI - REAL-TIME VIDEO HALL</h1>
+      <div class="sub" id="sysStatus">🟢 Syncing with Live Backend...</div>
     </div>
     <div class="sub" id="countdown">Next Scan: --s</div>
   </div>
   <div class="led-frame">
-    <canvas id="cctv" width="1024" height="576"></canvas>
+    <video class="bg-vid" src="/duo_hall.mp4" poster="/duo_hall.jpg" autoplay loop muted playsinline></video>
+    <canvas class="hud" id="cctv" width="1024" height="576"></canvas>
   </div>
   <div class="controls">
-    <button class="btn-scan" onclick="liveScan()">âš¡ Trigger Real Scan Now</button>
-    <button class="btn-app" onclick="ceoAction('APPROVE')">âœ… Approve Pending Order</button>
-    <button class="btn-rej" onclick="ceoAction('REJECT')">âŒ Cancel â†’ Return to Groque</button>
+    <button class="btn-scan" onclick="liveScan()">⚡ Trigger Real Scan Now</button>
+    <button class="btn-app" onclick="ceoAction('APPROVE')">✅ Approve Pending Order</button>
+    <button class="btn-rej" onclick="ceoAction('REJECT')">❌ Cancel → Return to Groque</button>
   </div>
   <div class="grid" id="mkt">Loading live markets...</div>
   <pre id="out">Connecting to real engine telemetry...</pre>
@@ -43,17 +45,13 @@
 <script>
 const API = "https://slg-trading-hub.onrender.com";
 const canvas = document.getElementById("cctv"), ctx = canvas.getContext("2d");
-const bgImg = new Image(); let bgLoaded = false;
-bgImg.onload = () => { bgLoaded = true; };
-bgImg.src = "/duo_hall.jpg";
-
 let liveMarkets = [], pendingSig = null, engine = {phase:"SCANNING", detail:"Connecting...", best_symbol:"-", best_score:0, next_scan:0, ai_verdict:""}, srvDiff = 0;
 
 function syncAll(){
   fetch(API+"/api/engine-state").then(r=>r.json()).then(d=>{
     engine = d.engine || engine;
     srvDiff = (d.server_time || Math.floor(Date.now()/1000)) - Math.floor(Date.now()/1000);
-    document.getElementById("sysStatus").textContent = `ðŸŸ¢ REAL ENGINE: ${engine.phase} | Top: ${engine.best_symbol} (${engine.best_score}/100)`;
+    document.getElementById("sysStatus").textContent = `🟢 REAL ENGINE: ${engine.phase} | Top: ${engine.best_symbol} (${engine.best_score}/100)`;
     if(engine.ai_verdict) document.getElementById("out").textContent = `LIVE TELEMETRY:\n${engine.detail}\n\nGROQUE AI:\n${engine.ai_verdict}`;
   }).catch(()=>{});
   fetch(API+"/api/markets").then(r=>r.json()).then(d=>{
@@ -111,35 +109,30 @@ function drawPulse(x, y, col, label){
 
 function draw(){
   t += 0.04;
-  if(bgLoaded) ctx.drawImage(bgImg, 0, 0, 1024, 576);
-  else { ctx.fillStyle = "#080f1e"; ctx.fillRect(0, 0, 1024, 576); }
-
+  ctx.clearRect(0, 0, 1024, 576);
   const prog = (t * 0.7) % 1, ph = engine.phase || "SCANNING";
   if(ph === "SCANNING"){
     drawPulse(350, 290, "#d946ef", "GROQUE SCANNING...");
   } else if(ph === "TRANSFER_TO_BOT"){
     drawPulse(350, 290, "#d946ef", "SETUP FOUND!");
-    drawBeam(415, 360, 625, 360, "#38bdf8", prog, "REAL SETUP â†’ T.BOT");
+    drawBeam(415, 360, 625, 360, "#38bdf8", prog, "REAL SETUP -> T.BOT");
   } else if(ph === "EXECUTING" || ph === "EXECUTED"){
-    drawPulse(675, 290, "#10b981", ph === "EXECUTED" ? "cTRADER FILLED âœ…" : "T.BOT EXECUTING...");
-    drawBeam(720, 310, 865, 285, "#10b981", prog, "EXEC cTRADER â†’");
+    drawPulse(675, 290, "#10b981", ph === "EXECUTED" ? "cTRADER FILLED" : "T.BOT EXECUTING...");
+    drawBeam(720, 310, 865, 285, "#10b981", prog, "EXEC cTRADER ->");
   } else if(ph === "RETURNED_TO_GROQUE"){
     drawPulse(675, 290, "#ef4444", "CANCELLED / RETURNED");
-    drawBeam(625, 360, 415, 360, "#f97316", prog, "â† RETURN TO GROQUE");
+    drawBeam(625, 360, 415, 360, "#f97316", prog, "<- RETURN TO GROQUE");
   }
-
   const lead = liveMarkets[0] ? `${liveMarkets[0].symbol}: ${liveMarkets[0].price} (${liveMarkets[0].direction})` : "CONNECTING...";
   ctx.fillStyle = "rgba(2,6,23,0.88)"; ctx.fillRect(250, 12, 524, 28);
   ctx.strokeStyle = pendingSig ? "#f59e0b" : "#38bdf8"; ctx.lineWidth = 1.5; ctx.strokeRect(250, 12, 524, 28);
   ctx.fillStyle = pendingSig ? "#fbbf24" : "#34d399"; ctx.font = "bold 11.5px monospace"; ctx.textAlign = "center";
-  ctx.fillText(pendingSig ? `ðŸš¨ REAL PENDING #${pendingSig.id}: ${pendingSig.symbol} ${pendingSig.direction} @ ${pendingSig.entry}` : lead, 512, 30);
-
+  ctx.fillText(pendingSig ? `PENDING #${pendingSig.id}: ${pendingSig.symbol} ${pendingSig.direction} @ ${pendingSig.entry}` : lead, 512, 30);
   ctx.fillStyle = "rgba(2,6,23,0.92)"; ctx.fillRect(150, 532, 724, 30);
   const bCol = ph==="RETURNED_TO_GROQUE" ? "#f97316" : (ph==="EXECUTED"||ph==="EXECUTING" ? "#10b981" : "#38bdf8");
   ctx.strokeStyle = bCol; ctx.lineWidth = 1.5; ctx.strokeRect(150, 532, 724, 30);
   ctx.fillStyle = bCol; ctx.font = "bold 11.5px monospace"; ctx.textAlign = "center";
   ctx.fillText(engine.detail || "REAL ENGINE ACTIVE", 512, 551);
-
   ctx.textAlign = "left"; ctx.fillStyle = "#f8fafc"; ctx.font = "bold 11px monospace";
   ctx.fillText("CAM-04 | 100% REAL ENGINE", 18, 28);
   ctx.textAlign = "right";
