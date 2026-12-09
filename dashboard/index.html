@@ -133,21 +133,18 @@ function toggleLock(){
 }
 function closeModal(){ document.getElementById("pinModal").classList.remove("open"); }
 function unlockCeo(){
-  const val = document.getElementById("pinInput").value.trim();
-  const errEl = document.getElementById("pinErr");
-  if(val.length !== 6){ errEl.textContent = "Please enter 6-digit PIN"; return; }
-  errEl.textContent = "Verifying PIN...";
-  fetch(API+"/api/verify-pin", {
-    method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({pin: val})
-  }).then(r=>r.json()).then(d=>{
-    if(!d.ok){ errEl.textContent = "❌ Wrong PIN! Try again."; return; }
-    ceoPin = val; closeModal();
+  const v=document.getElementById("pinInput").value.trim();
+  if(v.length!==6)return alert("Enter 6-digit PIN");
+  fetch(API+"/api/verify-pin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin:v})})
+  .then(r=>r.json()).then(d=>{
+    if(!d.ok)return alert("❌ Wrong CEO PIN!");
+    ceoPin=v; closeModal();
     document.getElementById("ceoPanel").classList.add("open");
     document.getElementById("out").classList.add("show");
     document.getElementById("lockBtn").classList.add("unlocked");
-    document.getElementById("lockBtn").textContent = "🔓 CEO ACTIVE";
-  }).catch(()=>{ errEl.textContent = "Server error, try again"; });
+    document.getElementById("lockBtn").textContent="🔓 CEO ACTIVE";
+  }).catch(()=>alert("Server connecting, try again."));
+}).catch(()=>{ errEl.textContent = "Server error, try again"; });
 }
 function lockCeo(){
   ceoPin = "";
