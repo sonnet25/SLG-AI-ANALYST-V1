@@ -61,14 +61,32 @@ const robotImg = new Image();
 const spriteCanvas = document.createElement("canvas");
 let robotReady = false;
 robotImg.onload = () => {
-  spriteCanvas.width = robotImg.width;
-  spriteCanvas.height = robotImg.height;
+  const W = robotImg.width, H = robotImg.height;
+  spriteCanvas.width = W; spriteCanvas.height = H;
   const sctx = spriteCanvas.getContext("2d");
   sctx.drawImage(robotImg, 0, 0);
-  const imgData = sctx.getImageData(0, 0, spriteCanvas.width, spriteCanvas.height);
-  const d = imgData.data;
-  for(let i = 0; i < d.length; i += 4){
-    if(d[i] > 228 && d[i+1] > 228 && d[i+2] > 228){ d[i+3] = 0; }
+  const imgData = sctx.getImageData(0, 0, W, H), d = imgData.data;
+  const bgR = d[0], bgG = d[1], bgB = d[2];
+  const vis = new Uint8Array(W * H);
+  const q = new Int32Array(W * H);
+  let head = 0, tail = 0;
+  function push(x, y){
+    const idx = y * W + x;
+    if(!vis[idx]){ vis[idx] = 1; q[tail++] = idx; }
+  }
+  for(let x=0; x<W; x++){ push(x, 0); push(x, H-1); }
+  for(let y=0; y<H; y++){ push(0, y); push(W-1, y); }
+  while(head < tail){
+    const idx = q[head++], p4 = idx * 4;
+    const diff = Math.abs(d[p4]-bgR) + Math.abs(d[p4+1]-bgG) + Math.abs(d[p4+2]-bgB);
+    if(diff < 85){
+      d[p4+3] = 0;
+      const x = idx % W, y = (idx / W) | 0;
+      if(x > 0) push(x-1, y);
+      if(x < W-1) push(x+1, y);
+      if(y > 0) push(x, y-1);
+      if(y < H-1) push(x, y+1);
+    }
   }
   sctx.putImageData(imgData, 0, 0);
   robotReady = true;
