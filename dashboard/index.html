@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SLG AI - 100% Real-Time Video Automation</title>
+<title>SLG AI — Real-Time Video Automation</title>
 <style>
   *{box-sizing:border-box}
   body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#050811;color:#e2e8f0;padding:10px}
@@ -12,20 +12,20 @@
   .led-frame{position:relative;border:3px solid #1e293b;border-radius:14px;overflow:hidden;background:#020617}
   .bg-vid{display:block;width:100%;height:auto;object-fit:cover}
   canvas.hud{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:12px 0}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0}
   button{border:none;padding:11px 10px;border-radius:9px;cursor:pointer;font-weight:700;font-size:13px;color:#fff}
-  .btn-scan{background:#0284c7} .btn-app{background:#059669} .btn-rej{background:#dc2626}
+  .btn-scan{background:#0284c7} .btn-app{background:#059669} .btn-rej{background:#dc2626} .btn-exec{background:#7c3aed}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-top:10px}
   .box{background:#111827;border:1px solid #1f2937;padding:10px;border-radius:10px}
   .lbl{font-size:11px;color:#94a3b8} .val{font-size:15px;font-weight:700;margin-top:3px;color:#34d399}
-  pre{background:#020617;border:1px solid #1e293b;padding:10px;border-radius:10px;overflow:auto;color:#38bdf8;white-space:pre-wrap;margin-top:10px;font-size:11px;max-height:170px}
+  pre{background:#020617;border:1px solid #1e293b;padding:10px;border-radius:10px;overflow:auto;color:#38bdf8;white-space:pre-wrap;margin-top:10px;font-size:11px;max-height:190px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="top">
     <div>
-      <h1>SLG AI - REAL-TIME VIDEO HALL</h1>
+      <h1>SLG AI — REAL-TIME VIDEO HALL</h1>
       <div class="sub" id="sysStatus">🟢 Syncing with Live Backend...</div>
     </div>
     <div class="sub" id="countdown">Next Scan: --s</div>
@@ -38,7 +38,7 @@
     <button class="btn-scan" onclick="liveScan()">⚡ Trigger Real Scan Now</button>
     <button class="btn-app" onclick="ceoAction('APPROVE')">✅ Approve Pending Order</button>
     <button class="btn-rej" onclick="ceoAction('REJECT')">❌ Cancel → Return to Groque</button>
-    <button style="background:#7c3aed" onclick="checkExecution()">📊 Running Execution (TP/SL)</button>
+    <button class="btn-exec" onclick="checkExecution()">📊 Running Execution (TP/SL)</button>
   </div>
   <div class="grid" id="mkt">Loading live markets...</div>
   <pre id="out">Connecting to real engine telemetry...</pre>
@@ -53,7 +53,6 @@ function syncAll(){
     engine = d.engine || engine;
     srvDiff = (d.server_time || Math.floor(Date.now()/1000)) - Math.floor(Date.now()/1000);
     document.getElementById("sysStatus").textContent = `🟢 REAL ENGINE: ${engine.phase} | Top: ${engine.best_symbol} (${engine.best_score}/100)`;
-    if(engine.ai_verdict) document.getElementById("out").textContent = `LIVE TELEMETRY:\n${engine.detail}\n\nGROQUE AI:\n${engine.ai_verdict}`;
   }).catch(()=>{});
   fetch(API+"/api/markets").then(r=>r.json()).then(d=>{
     liveMarkets = d.markets || [];
@@ -76,7 +75,7 @@ setInterval(()=>{
 function checkExecution(){
   document.getElementById("out").textContent = "Fetching live cTrader open positions (Entry, SL, TP)...";
   fetch(API+"/api/open-positions").then(r=>r.json()).then(d=>{
-    document.getElementById("out").textContent = "RUNNING EXECUTION STATUS (cTRADER + DB):\n" + JSON.stringify(d, null, 2);
+    document.getElementById("out").textContent = "RUNNING EXECUTION (TP/SL):\n" + JSON.stringify(d, null, 2);
   }).catch(e=>{ document.getElementById("out").textContent = "Error: "+e; });
 }
 function liveScan(){
