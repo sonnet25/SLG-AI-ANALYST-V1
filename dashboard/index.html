@@ -38,6 +38,7 @@
     <button class="btn-scan" onclick="liveScan()">⚡ Trigger Real Scan Now</button>
     <button class="btn-app" onclick="ceoAction('APPROVE')">✅ Approve Pending Order</button>
     <button class="btn-rej" onclick="ceoAction('REJECT')">❌ Cancel → Return to Groque</button>
+    <button style="background:#7c3aed" onclick="checkExecution()">📊 Running Execution (TP/SL)</button>
   </div>
   <div class="grid" id="mkt">Loading live markets...</div>
   <pre id="out">Connecting to real engine telemetry...</pre>
@@ -72,6 +73,12 @@ setInterval(()=>{
   document.getElementById("countdown").textContent = `Next Real Scan: ${rem}s`;
 }, 1000);
 
+function checkExecution(){
+  document.getElementById("out").textContent = "Fetching live cTrader open positions (Entry, SL, TP)...";
+  fetch(API+"/api/open-positions").then(r=>r.json()).then(d=>{
+    document.getElementById("out").textContent = "RUNNING EXECUTION STATUS (cTRADER + DB):\n" + JSON.stringify(d, null, 2);
+  }).catch(e=>{ document.getElementById("out").textContent = "Error: "+e; });
+}
 function liveScan(){
   document.getElementById("out").textContent = "Triggering real live scan on Render...";
   fetch(API+"/api/analyze").then(r=>r.json()).then(d=>{

@@ -322,11 +322,23 @@ async def tg_webhook(request):
     except Exception: pass
     return JSONResponse({"ok": True})
 
+
+async def open_positions(request):
+    try:
+        pr = await asyncio.to_thread(subprocess.run, ["python3", "backend/ctrader_positions.py"], capture_output=True, text=True, timeout=22)
+        ct = json.loads(pr.stdout.strip().splitlines()[-1])
+    except Exception as e:
+        ct = {"ok": False, "positions": [], "error": str(e)}
+    with sqlite3.connect(DB_PATH) as c:
+        rows = c.execute("SELECT id,symbol,direction,entry,sl,tp,status,pos_id FROM signals WHERE status IN ('OPEN_ON_CTRADER','PENDING_APPROVAL') ORDER BY id DESC LIMIT 10").fetchall()
+    db_sig = [{"id":r[0],"symbol":r[1],"direction":r[2],"entry":r[3],"sl":r[4],"tp":r[5],"status":r[6],"pos_id":r[7]} for r in rows]
+    return JSONResponse({"ctrader_live": ct, "tracked_signals": db_sig})
+
 app = Starlette(
     lifespan=lifespan,
     routes=[
         Route("/", home), Route("/health", health), Route("/api/engine-state", engine_state),
-        Route("/api/markets", markets), Route("/api/signals", signals_list),
+        Route("/api/markets", markets), Route("/api/signals", signals_list), Route("/api/open-positions", open_positions),
         Route("/api/analyze", analyze), Route("/api/signal-action", signal_action, methods=["POST"]),
         Route("/telegram/webhook", tg_webhook, methods=["POST"])
     ],
