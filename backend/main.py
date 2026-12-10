@@ -29,13 +29,17 @@ def init_db():
 
 init_db()
 
+CRYPTO_SYMS = ["BTCUSDT", "SOLUSDT", "ADAUSDT", "BNBUSDT"]
 SYMBOLS = {
-    "XAUUSD": ("yahoo", "GC=F", 2),
-    "EURUSD": ("yahoo", "EURUSD=X", 5),
-    "GBPUSD": ("yahoo", "GBPUSD=X", 5),
-    "USDJPY": ("yahoo", "USDJPY=X", 3),
-    "USOIL":  ("yahoo", "CL=F", 2),
-    "BTCUSDT": ("binance", "BTCUSDT", 2),
+    "XAUUSD": ("yahoo", "GC=F", 2, 4.0),
+    "EURUSD": ("yahoo", "EURUSD=X", 5, 0.0020),
+    "GBPUSD": ("yahoo", "GBPUSD=X", 5, 0.0025),
+    "USDJPY": ("yahoo", "USDJPY=X", 3, 0.30),
+    "USOIL":  ("yahoo", "CL=F", 2, 0.45),
+    "BTCUSDT": ("binance", "BTCUSDT", 2, 350.0),
+    "SOLUSDT": ("binance", "SOLUSDT", 2, 2.5),
+    "ADAUSDT": ("binance", "ADAUSDT", 4, 0.015),
+    "BNBUSDT": ("binance", "BNBUSDT", 2, 10.0),
 }
 
 def fetch_candles(sym):
