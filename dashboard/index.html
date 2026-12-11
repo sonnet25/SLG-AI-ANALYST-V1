@@ -148,5 +148,108 @@ function draw(){
 }
 draw();
 </script>
+<!-- SLG_LIVE_CHART_START -->
+<div id="slg-chart-section" style="max-width:520px;margin:14px auto 28px auto;padding:14px;background:#0d1526;border:1px solid rgba(56,189,248,0.28);border-radius:16px;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;box-sizing:border-box;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+    <div>
+      <div style="font-size:14px;font-weight:700;color:#38bdf8;letter-spacing:0.4px;">LIVE MARKET &amp; cTRADER CHART</div>
+      <div style="font-size:11px;color:#94a3b8;">15m Real-Time Candles (Dhaka Time)</div>
+    </div>
+    <a href="https://app.ctrader.com" target="_blank" rel="noopener" style="background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;text-decoration:none;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:600;">Open cTrader Web &#8599;</a>
+  </div>
+
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;" id="slgPairBar">
+    <button type="button" onclick="slgLoadChart('XAUUSD')" class="slg-pbtn" data-sym="XAUUSD" style="padding:5px 9px;border-radius:6px;border:1px solid #38bdf8;background:#0284c7;color:#fff;font-size:11px;font-weight:600;cursor:pointer;">XAUUSD</button>
+    <button type="button" onclick="slgLoadChart('EURUSD')" class="slg-pbtn" data-sym="EURUSD" style="padding:5px 9px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;">EURUSD</button>
+    <button type="button" onclick="slgLoadChart('GBPUSD')" class="slg-pbtn" data-sym="GBPUSD" style="padding:5px 9px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;">GBPUSD</button>
+    <button type="button" onclick="slgLoadChart('USDJPY')" class="slg-pbtn" data-sym="USDJPY" style="padding:5px 9px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;">USDJPY</button>
+    <button type="button" onclick="slgLoadChart('USOIL')" class="slg-pbtn" data-sym="USOIL" style="padding:5px 9px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;">USOIL</button>
+    <button type="button" onclick="slgLoadChart('BTCUSDT')" class="slg-pbtn" data-sym="BTCUSDT" style="padding:5px 9px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;">BTCUSDT</button>
+    <button type="button" onclick="slgLoadChart('SOLUSDT')" class="slg-pbtn" data-sym="SOLUSDT" style="padding:5px 9px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;">SOLUSDT</button>
+    <button type="button" onclick="slgLoadChart('ADAUSDT')" class="slg-pbtn" data-sym="ADAUSDT" style="padding:5px 9px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;">ADAUSDT</button>
+    <button type="button" onclick="slgLoadChart('BNBUSDT')" class="slg-pbtn" data-sym="BNBUSDT" style="padding:5px 9px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;">BNBUSDT</button>
+  </div>
+
+  <div id="slg_tv_chart" style="width:100%;height:380px;border-radius:10px;overflow:hidden;border:1px solid rgba(148,163,184,0.2);background:#070b14;"></div>
+
+  <div id="slgCtraderPosBox" style="margin-top:10px;padding:9px 11px;background:#070b14;border:1px solid rgba(148,163,184,0.2);border-radius:10px;font-size:12px;color:#94a3b8;">
+    Syncing live cTrader positions...
+  </div>
+</div>
+
+<script src="https://s3.tradingview.com/tv.js"></script>
+<script>
+(function() {
+  var tvMap = {
+    XAUUSD: "OANDA:XAUUSD",
+    EURUSD: "FX:EURUSD",
+    GBPUSD: "FX:GBPUSD",
+    USDJPY: "FX:USDJPY",
+    USOIL: "TVC:USOIL",
+    BTCUSDT: "BINANCE:BTCUSDT",
+    SOLUSDT: "BINANCE:SOLUSDT",
+    ADAUSDT: "BINANCE:ADAUSDT",
+    BNBUSDT: "BINANCE:BNBUSDT"
+  };
+
+  window.slgLoadChart = function(sym) {
+    var btns = document.querySelectorAll(".slg-pbtn");
+    btns.forEach(function(b) {
+      var active = b.getAttribute("data-sym") === sym;
+      b.style.background = active ? "#0284c7" : "#1e293b";
+      b.style.borderColor = active ? "#38bdf8" : "#334155";
+      b.style.color = active ? "#fff" : "#cbd5e1";
+    });
+    var box = document.getElementById("slg_tv_chart");
+    box.innerHTML = "";
+    if (typeof TradingView !== "undefined") {
+      new TradingView.widget({
+        autosize: true,
+        symbol: tvMap[sym] || "OANDA:XAUUSD",
+        interval: "15",
+        timezone: "Asia/Dhaka",
+        theme: "dark",
+        style: "1",
+        locale: "en",
+        toolbar_bg: "#0d1526",
+        enable_publishing: false,
+        hide_side_toolbar: true,
+        allow_symbol_change: true,
+        container_id: "slg_tv_chart"
+      });
+    } else {
+      setTimeout(function() { window.slgLoadChart(sym); }, 800);
+    }
+  };
+
+  async function refreshCtraderPos() {
+    var el = document.getElementById("slgCtraderPosBox");
+    try {
+      var r = await fetch("https://slg-ai-analyst-v1.onrender.com/api/open-positions");
+      var d = await r.json();
+      var list = d.positions || d.open_positions || [];
+      if (!list.length) {
+        el.innerHTML = "<strong style='color:#38bdf8;'>cTrader Live Positions:</strong> No open trades right now.";
+        return;
+      }
+      el.innerHTML = "<strong style='color:#10b981;'>cTrader Open (" + list.length + "):</strong> " +
+        list.map(function(p) {
+          return (p.symbol || "") + " " + (p.direction || p.side || "") +
+                 " @ " + (p.entry || p.entry_price || "-") +
+                 " (SL:" + (p.sl || "-") + " / TP:" + (p.tp || "-") + " | PnL: $" + (p.pnl ?? "-") + ")";
+        }).join(" &bull; ");
+    } catch (e) {
+      el.textContent = "cTrader Live Positions: Ready (click Running Execution above for details).";
+    }
+  }
+
+  window.addEventListener("load", function() {
+    window.slgLoadChart("XAUUSD");
+    refreshCtraderPos();
+    setInterval(refreshCtraderPos, 15000);
+  });
+})();
+</script>
+<!-- SLG_LIVE_CHART_END -->
 </body>
 </html>
