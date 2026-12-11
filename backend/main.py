@@ -7,6 +7,7 @@ from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
 DB_PATH = "/tmp/slg_trading.db"
+MKT_CACHE = {"ts": 0, "data": []}
 ENGINE = {
     "phase": "SCANNING",
     "detail": "Groque AI scanning live Forex, Gold, Oil & Crypto...",
